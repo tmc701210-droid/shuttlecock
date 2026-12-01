@@ -23,7 +23,7 @@ jobs:
 
       - name: Install and Build
         run: |
-          npm install
+          npm install --legacy-peer-deps
           npx vite build --base=./
 
       - name: Upload artifact
@@ -34,4 +34,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-        
