@@ -1,14 +1,18 @@
-import { Shuffle } from 'lucide-react';
+import { Link2, Lock, Shuffle } from 'lucide-react';
 import { ActiveTab } from '../types/scheduler';
 
 interface TopBarProps {
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
   onRegenerate: () => void;
+  onCopyShareLink: () => void;
   isDisabled: boolean;
+  isReadOnly: boolean;
+  sharedTitle?: string;
+  sharedDate?: string;
 }
 
-const NAV_ITEMS: Array<{ id: ActiveTab; label: string }> = [
+const ALL_NAV_ITEMS: Array<{ id: ActiveTab; label: string }> = [
   { id: 'schedule', label: '賽程總覽' },
   { id: 'records', label: '隊友與對手紀錄' },
   { id: 'matrix', label: '交手矩陣' },
@@ -16,15 +20,46 @@ const NAV_ITEMS: Array<{ id: ActiveTab; label: string }> = [
   { id: 'history', label: '歷史紀錄' },
 ];
 
+const READ_ONLY_NAV_IDS = new Set<ActiveTab>(['schedule', 'records', 'matrix']);
+
 export function TopBar({
   activeTab,
   onSelectTab,
   onRegenerate,
+  onCopyShareLink,
   isDisabled,
+  isReadOnly,
+  sharedTitle,
+  sharedDate,
 }: TopBarProps) {
+  const navItems = isReadOnly
+    ? ALL_NAV_ITEMS.filter((item) => READ_ONLY_NAV_IDS.has(item.id))
+    : ALL_NAV_ITEMS;
+
   return (
     <header className="no-print sticky top-0 z-30 bg-gradient-to-r from-[#00167A] via-ch-navy to-[#0024A6] border-b border-white/15 shadow-[0_2px_10px_rgba(0,22,122,0.22)]">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 sm:h-[72px] flex items-center justify-between gap-6">
+      {/* Top Read-Only Mode Notice Banner */}
+      {isReadOnly && (
+        <div
+          role="status"
+          className="bg-[#FEF3C7] border-b border-[#E5B842] text-[#78350F]"
+        >
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+            <div className="inline-flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-[#B45309] shrink-0" aria-hidden="true" />
+              <span>目前為唯讀檢視模式（僅供查閱賽程）</span>
+            </div>
+            {(sharedDate || sharedTitle) && (
+              <div className="inline-flex items-center gap-2 text-[11px] font-medium text-[#92400E]">
+                {sharedDate && <span className="font-mono-num">{sharedDate}</span>}
+                {sharedTitle && <span>{sharedTitle}</span>}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 sm:h-[72px] flex items-center justify-between gap-4 sm:gap-6">
         {/* Zone 1: Enlarged club emblem on the left + brand title shifted cleanly to the right */}
         <button
           type="button"
@@ -69,9 +104,9 @@ export function TopBar({
         {/* Zone 2: Clean single-line text navigation links */}
         <nav
           aria-label="主導覽"
-          className="hidden md:flex items-center self-stretch gap-6 text-sm font-medium"
+          className="hidden md:flex items-center self-stretch gap-5 lg:gap-6 text-sm font-medium"
         >
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const isActive = activeTab === item.id;
             return (
               <button
@@ -96,47 +131,71 @@ export function TopBar({
           })}
         </nav>
 
-        {/* Zone 3: Single primary CTA button */}
-        <div className="flex items-center shrink-0">
+        {/* Zone 3: Top Share Link CTA + Primary Regenerate CTA (hidden in read-only mode) */}
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={onRegenerate}
+            onClick={onCopyShareLink}
             disabled={isDisabled}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-ch-navy-deep bg-ch-gold hover:bg-ch-gold-hover disabled:bg-white/20 disabled:text-white/50 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-ch-navy"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-white bg-white/12 hover:bg-white/22 border border-white/30 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ch-gold"
           >
-            <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>重新排程</span>
+            <Link2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>複製唯讀結果連結</span>
           </button>
+
+          {!isReadOnly && (
+            <button
+              type="button"
+              onClick={onRegenerate}
+              disabled={isDisabled}
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-ch-navy-deep bg-ch-gold hover:bg-ch-gold-hover disabled:bg-white/20 disabled:text-white/50 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-ch-navy"
+            >
+              <Shuffle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>重新排程</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Mobile tab strip */}
-      <nav
-        aria-label="行動導覽"
-        className="flex md:hidden items-center overflow-x-auto border-t border-white/15 bg-ch-navy-deep/50 px-4 gap-5 text-xs font-medium"
-      >
-        {NAV_ITEMS.map((item) => {
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onSelectTab(item.id)}
-              className={`relative py-2.5 whitespace-nowrap shrink-0 transition-colors ${
-                isActive ? 'text-ch-gold font-semibold' : 'text-[#C8D8FA]'
-              }`}
-            >
-              {item.label}
-              {isActive && (
-                <span
-                  aria-hidden="true"
-                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-ch-gold"
-                />
-              )}
-            </button>
-          );
-        })}
-      </nav>
+      {/* Mobile tab strip + compact share button on narrow phones */}
+      <div className="flex md:hidden items-center justify-between border-t border-white/15 bg-ch-navy-deep/55 px-4 gap-3">
+        <nav
+          aria-label="行動導覽"
+          className="flex items-center overflow-x-auto gap-5 text-xs font-medium min-w-0"
+        >
+          {navItems.map((item) => {
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectTab(item.id)}
+                className={`relative py-2.5 whitespace-nowrap shrink-0 transition-colors ${
+                  isActive ? 'text-ch-gold font-semibold' : 'text-[#C8D8FA]'
+                }`}
+              >
+                {item.label}
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-ch-gold"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <button
+          type="button"
+          onClick={onCopyShareLink}
+          disabled={isDisabled}
+          className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-white bg-white/15 hover:bg-white/25 border border-white/30 disabled:opacity-40 rounded-md whitespace-nowrap shrink-0"
+        >
+          <Link2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+          <span>複製唯讀結果連結</span>
+        </button>
+      </div>
     </header>
   );
 }

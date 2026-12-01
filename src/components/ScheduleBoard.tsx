@@ -22,6 +22,7 @@ interface ScheduleBoardProps {
   onInspectPlayerRecord: (playerId: number) => void;
   onOpenSaveModal: () => void;
   onOpenHistory: () => void;
+  isReadOnly?: boolean;
 }
 
 export function ScheduleBoard({
@@ -35,9 +36,11 @@ export function ScheduleBoard({
   onInspectPlayerRecord,
   onOpenSaveModal,
   onOpenHistory,
+  isReadOnly = false,
 }: ScheduleBoardProps) {
   const [highlightedPlayerId, setHighlightedPlayerId] = useState<number | null>(null);
   const [showLiveScores, setShowLiveScores] = useState(false);
+  const liveScoreEditing = !isReadOnly && showLiveScores;
 
   const byId = new Map(players.map((p) => [p.id, p]));
   const { metrics } = result;
@@ -86,31 +89,35 @@ export function ScheduleBoard({
                     #{p.id}
                   </span>
                   <span className="truncate">{p.name}</span>
-                  <span
-                    className={`text-xs font-mono-num ${
-                      isSelected ? 'text-sky-200' : 'text-slate-500'
-                    }`}
-                  >
-                    {p.score}
-                  </span>
+                  {!isReadOnly && (
+                    <span
+                      className={`text-xs font-mono-num ${
+                        isSelected ? 'text-sky-200' : 'text-slate-500'
+                      }`}
+                    >
+                      {p.score}
+                    </span>
+                  )}
                 </button>
               </div>
             );
           })}
         </div>
-        <div
-          className={`mt-1.5 text-xs font-mono-num text-slate-500 flex items-center gap-1.5 ${
-            align === 'right' ? 'justify-end' : 'justify-start'
-          }`}
-        >
-          <span>總分 {team.totalScore}</span>
-          {team.isFixedPair && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="text-ch-gold-ink font-sans font-medium">固定組</span>
-            </>
-          )}
-        </div>
+        {!isReadOnly && (
+          <div
+            className={`mt-1.5 text-xs font-mono-num text-slate-500 flex items-center gap-1.5 ${
+              align === 'right' ? 'justify-end' : 'justify-start'
+            }`}
+          >
+            <span>總分 {team.totalScore}</span>
+            {team.isFixedPair && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-ch-gold-ink font-sans font-medium">固定組</span>
+              </>
+            )}
+          </div>
+        )}
       </div>
     );
   };
@@ -144,12 +151,16 @@ export function ScheduleBoard({
             <span className={`font-semibold tracking-tight ${courtTitleColor}`}>
               {courtLabel} 場
             </span>
-            <span aria-hidden="true" className="text-ch-border">
-              ·
-            </span>
-            <span className="font-mono-num text-slate-500">
-              分差 {match.scoreDiff}
-            </span>
+            {!isReadOnly && (
+              <>
+                <span aria-hidden="true" className="text-ch-border">
+                  ·
+                </span>
+                <span className="font-mono-num text-slate-500">
+                  分差 {match.scoreDiff}
+                </span>
+              </>
+            )}
             {match.completed && (
               <>
                 <span aria-hidden="true" className="text-ch-border">
@@ -160,7 +171,7 @@ export function ScheduleBoard({
             )}
           </div>
 
-          {showLiveScores && (
+          {liveScoreEditing && (
             <button
               type="button"
               onClick={() =>
@@ -183,7 +194,7 @@ export function ScheduleBoard({
           {renderTeamBlock(match.team1, 'left', hasFocus)}
 
           <div className="shrink-0 flex flex-col items-center justify-center px-1">
-            {showLiveScores ? (
+            {liveScoreEditing ? (
               <div className="flex items-center gap-1">
                 <input
                   type="text"
@@ -209,6 +220,10 @@ export function ScheduleBoard({
                   className="w-9 text-center text-xs font-mono-num py-1 border border-ch-border rounded bg-white focus:outline-none focus:border-ch-teal"
                 />
               </div>
+            ) : match.score1 || match.score2 ? (
+              <span className="text-xs font-mono-num font-bold text-ch-navy bg-ch-well px-2 py-0.5 rounded">
+                {match.score1 || '0'} : {match.score2 || '0'}
+              </span>
             ) : (
               <span className="text-[11px] font-mono-num font-semibold text-slate-400 tracking-widest">
                 VS
@@ -226,10 +241,14 @@ export function ScheduleBoard({
 
   return (
     <div className="flex-1 min-w-0 space-y-5">
-      {/* Executive Royal Cobalt KPI Metrics Banner (mirrors reference screenshot) */}
+      {/* Executive Royal Cobalt KPI Metrics Banner */}
       <section
         aria-label="排程品質摘要"
-        className="bg-gradient-to-r from-[#001A82] via-ch-navy to-[#0024A8] border border-[#001670] rounded-xl grid grid-cols-2 xl:grid-cols-4 divide-y xl:divide-y-0 xl:divide-x divide-white/15 shadow-[0_2px_8px_rgba(0,28,140,0.14)]"
+        className={`bg-gradient-to-r from-[#001A82] via-ch-navy to-[#0024A8] border border-[#001670] rounded-xl grid ${
+          isReadOnly
+            ? 'grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x'
+            : 'grid-cols-2 xl:grid-cols-4 divide-y xl:divide-y-0 xl:divide-x'
+        } divide-white/15 shadow-[0_2px_8px_rgba(0,28,140,0.14)]`}
       >
         <div className="p-4 sm:p-5">
           <div className="text-xs text-[#B6CCF7]">賽程時段與場數</div>
@@ -245,7 +264,13 @@ export function ScheduleBoard({
           </div>
         </div>
 
-        <div className="p-4 sm:p-5 border-l xl:border-l-[#E8632B]/70 border-white/15">
+        <div
+          className={`p-4 sm:p-5 ${
+            isReadOnly
+              ? 'sm:border-l sm:border-l-[#E8632B]/70'
+              : 'border-l xl:border-l-[#E8632B]/70 border-white/15'
+          }`}
+        >
           {result.courtMode === 'single_a' ? (
             <>
               <div className="text-xs text-[#B6CCF7]">單場輪替檢核</div>
@@ -276,23 +301,35 @@ export function ScheduleBoard({
           )}
         </div>
 
-        <div className="p-4 sm:p-5">
-          <div className="text-xs text-[#B6CCF7]">對戰實力均衡</div>
-          <div className="mt-1 text-xl font-bold text-white font-mono-num">
-            平均差 {metrics.avgScoreDiff}
+        {!isReadOnly && (
+          <div className="p-4 sm:p-5">
+            <div className="text-xs text-[#B6CCF7]">對戰實力均衡</div>
+            <div className="mt-1 text-xl font-bold text-white font-mono-num">
+              平均差 {metrics.avgScoreDiff}
+            </div>
+            <div className="mt-1 text-xs text-[#C9DAFB] font-mono-num">
+              最大單場分差 {metrics.maxScoreDiff}
+            </div>
           </div>
-          <div className="mt-1 text-xs text-[#C9DAFB] font-mono-num">
-            最大單場分差 {metrics.maxScoreDiff}
-          </div>
-        </div>
+        )}
 
-        <div className="p-4 sm:p-5 border-l xl:border-l-[#E8632B]/70 border-white/15">
+        <div
+          className={`p-4 sm:p-5 ${
+            isReadOnly
+              ? 'sm:border-l sm:border-l-[#E8632B]/70'
+              : 'border-l xl:border-l-[#E8632B]/70 border-white/15'
+          }`}
+        >
           <div className="text-xs text-[#B6CCF7]">隊友與對手多元度</div>
           <div className="mt-1 text-xl font-bold text-white font-mono-num">
-            隊友重複 {metrics.nonFixedTeammateRepeats} 次
+            {isReadOnly
+              ? `對手覆蓋 ${Math.round(metrics.avgUniqueOpponentsRatio * 100)}%`
+              : `隊友重複 ${metrics.nonFixedTeammateRepeats} 次`}
           </div>
           <div className="mt-1 text-xs text-[#C9DAFB] font-mono-num">
-            對手覆蓋 {Math.round(metrics.avgUniqueOpponentsRatio * 100)}%
+            {isReadOnly
+              ? `共 ${metrics.totalMatches} 場雙打對戰`
+              : `對手覆蓋 ${Math.round(metrics.avgUniqueOpponentsRatio * 100)}%`}
           </div>
         </div>
       </section>
@@ -336,7 +373,7 @@ export function ScheduleBoard({
               <option value="">全部顯示（點擊名單可標示）</option>
               {players.map((p) => (
                 <option key={p.id} value={p.id}>
-                  #{p.id} {p.name} ({p.score})
+                  {isReadOnly ? `#${p.id} ${p.name}` : `#${p.id} ${p.name} (${p.score})`}
                 </option>
               ))}
             </select>
@@ -364,26 +401,30 @@ export function ScheduleBoard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenSaveModal}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-ch-teal hover:bg-ch-teal-dark rounded-lg transition-colors whitespace-nowrap"
-          >
-            <Save className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{linkedRecord ? '更新存檔' : '儲存排程'}</span>
-          </button>
+          {!isReadOnly && (
+            <>
+              <button
+                type="button"
+                onClick={onOpenSaveModal}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-ch-teal hover:bg-ch-teal-dark rounded-lg transition-colors whitespace-nowrap"
+              >
+                <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{linkedRecord ? '更新存檔' : '儲存排程'}</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setShowLiveScores((v) => !v)}
-            className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
-              showLiveScores
-                ? 'bg-ch-navy text-white border-ch-navy'
-                : 'bg-white text-slate-700 border-ch-border hover:bg-ch-well'
-            }`}
-          >
-            {showLiveScores ? '隱藏比分登記' : '登記現場比分'}
-          </button>
+              <button
+                type="button"
+                onClick={() => setShowLiveScores((v) => !v)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                  showLiveScores
+                    ? 'bg-ch-navy text-white border-ch-navy'
+                    : 'bg-white text-slate-700 border-ch-border hover:bg-ch-well'
+                }`}
+              >
+                {showLiveScores ? '隱藏比分登記' : '登記現場比分'}
+              </button>
+            </>
+          )}
 
           <button
             type="button"

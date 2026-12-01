@@ -5,6 +5,7 @@ interface PairwiseMatrixViewProps {
   players: Player[];
   fixedPairs: FixedPair[];
   result: ScheduleResult;
+  isReadOnly?: boolean;
 }
 
 type MatrixMode = 'both' | 'teammate' | 'opponent';
@@ -13,6 +14,7 @@ export function PairwiseMatrixView({
   players,
   fixedPairs,
   result,
+  isReadOnly = false,
 }: PairwiseMatrixViewProps) {
   const [mode, setMode] = useState<MatrixMode>('both');
   const [hoveredCell, setHoveredCell] = useState<{ row: number; col: number } | null>(
@@ -20,10 +22,12 @@ export function PairwiseMatrixView({
   );
 
   const fixedSet = new Set<string>();
-  fixedPairs.forEach((fp) => {
-    fixedSet.add(`${fp.player1Id}-${fp.player2Id}`);
-    fixedSet.add(`${fp.player2Id}-${fp.player1Id}`);
-  });
+  if (!isReadOnly) {
+    fixedPairs.forEach((fp) => {
+      fixedSet.add(`${fp.player1Id}-${fp.player2Id}`);
+      fixedSet.add(`${fp.player2Id}-${fp.player1Id}`);
+    });
+  }
 
   const byId = new Map(players.map((p) => [p.id, p]));
 
@@ -118,7 +122,8 @@ export function PairwiseMatrixView({
             <strong className="text-ch-navy-mid font-semibold">對</strong>：對戰次數
           </span>
           <span>
-            <strong className="text-ch-gold-ink font-semibold">金字</strong>：非固定同隊 ≥2 或對手 ≥3
+            <strong className="text-ch-gold-ink font-semibold">金字</strong>：
+            {isReadOnly ? '同隊 ≥2 或對手 ≥3' : '非固定同隊 ≥2 或對手 ≥3'}
           </span>
         </div>
       </div>

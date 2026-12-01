@@ -37,6 +37,7 @@ interface RosterSidebarProps {
   onApplyAndGenerate: () => void;
   onOpenFullRoster: () => void;
   onOpenDbImportModal: () => void;
+  isReadOnly?: boolean;
 }
 
 const PLAYER_COUNTS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
@@ -64,6 +65,7 @@ export function RosterSidebar({
   onApplyAndGenerate,
   onOpenFullRoster,
   onOpenDbImportModal,
+  isReadOnly = false,
 }: RosterSidebarProps) {
   const lockedIds = new Set<number>();
   fixedPairs.forEach((fp) => {
@@ -139,7 +141,15 @@ export function RosterSidebar({
       {/* Section 1: Court Mode, Roster Size & Time Rules */}
       <div className="p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-ch-navy">排程時間與規則</h2>
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-sm font-semibold text-ch-navy">排程時間與規則</h2>
+            {isReadOnly && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800">
+                <Lock className="w-3 h-3" aria-hidden="true" />
+                <span>已鎖定</span>
+              </span>
+            )}
+          </div>
           <span className="text-xs text-ch-teal-dark font-semibold font-mono-num">
             {gamesRangeLabel}
           </span>
@@ -156,7 +166,9 @@ export function RosterSidebar({
           <div
             role="group"
             aria-label="選擇場地模式"
-            className="grid grid-cols-2 gap-1 p-1 bg-ch-well rounded-lg"
+            className={`grid grid-cols-2 gap-1 p-1 bg-ch-well rounded-lg ${
+              isReadOnly ? 'opacity-85' : ''
+            }`}
           >
             {(
               [
@@ -166,17 +178,26 @@ export function RosterSidebar({
             ).map((mode) => {
               const active = config.courtMode === mode.id;
               const isDualBlocked = mode.id === 'dual' && players.length < 8;
+              const locked = isReadOnly || isDualBlocked;
               return (
                 <button
                   key={mode.id}
                   type="button"
-                  disabled={isDualBlocked}
-                  title={isDualBlocked ? 'A / B 雙場至少需要 8 位參賽者' : undefined}
-                  onClick={() => onUpdateConfig({ courtMode: mode.id })}
+                  disabled={locked}
+                  title={
+                    isReadOnly
+                      ? '唯讀檢視模式不可修改'
+                      : isDualBlocked
+                      ? 'A / B 雙場至少需要 8 位參賽者'
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (!locked) onUpdateConfig({ courtMode: mode.id });
+                  }}
                   className={`py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-ch-navy text-white font-semibold shadow-xs'
-                      : isDualBlocked
+                      ? 'bg-ch-navy text-white font-semibold shadow-xs disabled:cursor-not-allowed'
+                      : locked
                       ? 'text-slate-400 cursor-not-allowed'
                       : 'text-slate-600 hover:text-ch-navy'
                   }`}
@@ -209,7 +230,9 @@ export function RosterSidebar({
           <div
             role="group"
             aria-label="選擇參賽人數"
-            className="grid grid-cols-6 gap-1 p-1 bg-ch-well rounded-lg"
+            className={`grid grid-cols-6 gap-1 p-1 bg-ch-well rounded-lg ${
+              isReadOnly ? 'opacity-85' : ''
+            }`}
           >
             {PLAYER_COUNTS.map((cnt) => {
               const active = players.length === cnt;
@@ -217,13 +240,17 @@ export function RosterSidebar({
                 <button
                   key={cnt}
                   type="button"
+                  disabled={isReadOnly}
                   onClick={() => {
+                    if (isReadOnly) return;
                     setPairFeedback(null);
                     onChangePlayerCount(cnt);
                   }}
                   className={`py-1.5 text-xs font-mono-num font-medium rounded-md transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-ch-navy text-white font-semibold shadow-xs'
+                      ? 'bg-ch-navy text-white font-semibold shadow-xs disabled:cursor-not-allowed'
+                      : isReadOnly
+                      ? 'text-slate-400 cursor-not-allowed'
                       : 'text-slate-600 hover:text-ch-navy hover:bg-white/60'
                   }`}
                 >
@@ -249,12 +276,14 @@ export function RosterSidebar({
               <input
                 type="time"
                 value={config.startTime}
+                disabled={isReadOnly}
+                readOnly={isReadOnly}
                 onChange={(e) => {
-                  if (e.target.value) {
+                  if (!isReadOnly && e.target.value) {
                     onUpdateConfig({ startTime: e.target.value });
                   }
                 }}
-                className="w-full text-xs font-mono-num bg-[#F7FAFC] border border-ch-border focus:border-ch-teal focus:bg-white rounded-lg px-2.5 py-1.5 text-ch-ink focus:outline-none"
+                className="w-full text-xs font-mono-num bg-[#F7FAFC] border border-ch-border focus:border-ch-teal focus:bg-white rounded-lg px-2.5 py-1.5 text-ch-ink focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed"
               />
             </label>
 
@@ -263,8 +292,10 @@ export function RosterSidebar({
               <input
                 type="time"
                 value={bookedEndTime}
+                disabled={isReadOnly}
+                readOnly={isReadOnly}
                 onChange={(e) => {
-                  if (e.target.value) {
+                  if (!isReadOnly && e.target.value) {
                     const nextDuration = computeDurationBetween(
                       config.startTime,
                       e.target.value
@@ -272,22 +303,31 @@ export function RosterSidebar({
                     onUpdateConfig({ durationMinutes: nextDuration });
                   }
                 }}
-                className="w-full text-xs font-mono-num bg-[#F7FAFC] border border-ch-border focus:border-ch-teal focus:bg-white rounded-lg px-2.5 py-1.5 text-ch-ink focus:outline-none"
+                className="w-full text-xs font-mono-num bg-[#F7FAFC] border border-ch-border focus:border-ch-teal focus:bg-white rounded-lg px-2.5 py-1.5 text-ch-ink focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed"
               />
             </label>
           </div>
 
-          <div className="grid grid-cols-4 gap-1 p-1 bg-ch-well rounded-lg">
+          <div
+            className={`grid grid-cols-4 gap-1 p-1 bg-ch-well rounded-lg ${
+              isReadOnly ? 'opacity-85' : ''
+            }`}
+          >
             {DURATION_PRESETS.map((preset) => {
               const active = config.durationMinutes === preset.minutes;
               return (
                 <button
                   key={preset.minutes}
                   type="button"
-                  onClick={() => onUpdateConfig({ durationMinutes: preset.minutes })}
+                  disabled={isReadOnly}
+                  onClick={() => {
+                    if (!isReadOnly) onUpdateConfig({ durationMinutes: preset.minutes });
+                  }}
                   className={`py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-white text-ch-navy font-semibold shadow-xs'
+                      ? 'bg-white text-ch-navy font-semibold shadow-xs disabled:cursor-not-allowed'
+                      : isReadOnly
+                      ? 'text-slate-400 cursor-not-allowed'
                       : 'text-slate-600 hover:text-ch-navy'
                   }`}
                 >
@@ -309,12 +349,16 @@ export function RosterSidebar({
                 maxLength={2}
                 aria-label="每場分鐘數"
                 placeholder="5–60"
+                disabled={isReadOnly}
+                readOnly={isReadOnly}
                 value={matchMinutesDraft ?? String(config.matchMinutes)}
                 onFocus={(e) => {
+                  if (isReadOnly) return;
                   setMatchMinutesDraft(String(config.matchMinutes));
                   e.currentTarget.select();
                 }}
                 onChange={(e) => {
+                  if (isReadOnly) return;
                   const digits = e.target.value.replace(/[^\d]/g, '');
                   setMatchMinutesDraft(digits);
                   if (digits !== '') {
@@ -333,26 +377,34 @@ export function RosterSidebar({
                     e.currentTarget.blur();
                   }
                 }}
-                className="w-14 text-center text-xs font-mono-num bg-[#F7FAFC] border border-ch-border focus:border-ch-teal focus:bg-white rounded px-2 py-1 text-ch-ink focus:outline-none"
+                className="w-14 text-center text-xs font-mono-num bg-[#F7FAFC] border border-ch-border focus:border-ch-teal focus:bg-white rounded px-2 py-1 text-ch-ink focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed"
               />
               <span className="text-xs text-slate-500">分鐘</span>
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-1 p-1 bg-ch-well rounded-lg">
+          <div
+            className={`grid grid-cols-4 gap-1 p-1 bg-ch-well rounded-lg ${
+              isReadOnly ? 'opacity-85' : ''
+            }`}
+          >
             {MATCH_MINUTE_PRESETS.map((mins) => {
               const active = config.matchMinutes === mins;
               return (
                 <button
                   key={mins}
                   type="button"
+                  disabled={isReadOnly}
                   onClick={() => {
+                    if (isReadOnly) return;
                     setMatchMinutesDraft(null);
                     onUpdateConfig({ matchMinutes: mins });
                   }}
                   className={`py-1.5 text-xs font-mono-num font-medium rounded-md transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-white text-ch-navy font-semibold shadow-xs'
+                      ? 'bg-white text-ch-navy font-semibold shadow-xs disabled:cursor-not-allowed'
+                      : isReadOnly
+                      ? 'text-slate-400 cursor-not-allowed'
                       : 'text-slate-600 hover:text-ch-navy'
                   }`}
                 >
@@ -412,37 +464,39 @@ export function RosterSidebar({
           </p>
         </div>
 
-        {/* Optimization Priority */}
-        <div className="space-y-1.5">
-          <span className="text-xs text-slate-600 block">配對最佳化傾向</span>
-          <div className="grid grid-cols-3 gap-1 p-1 bg-ch-well rounded-lg">
-            {(
-              [
-                { id: 'balanced', label: '綜合均衡' },
-                { id: 'score_first', label: '分差優先' },
-                { id: 'diversity_first', label: '多樣優先' },
-              ] as Array<{ id: OptimizationPriority; label: string }>
-            ).map((opt) => {
-              const active = config.priority === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onUpdateConfig({ priority: opt.id })}
-                  className={`py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-white text-ch-navy font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-ch-navy'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+        {/* Optimization Priority (hidden in read-only mode to avoid exposing score-diff settings) */}
+        {!isReadOnly && (
+          <div className="space-y-1.5">
+            <span className="text-xs text-slate-600 block">配對最佳化傾向</span>
+            <div className="grid grid-cols-3 gap-1 p-1 bg-ch-well rounded-lg">
+              {(
+                [
+                  { id: 'balanced', label: '綜合均衡' },
+                  { id: 'score_first', label: '分差優先' },
+                  { id: 'diversity_first', label: '多樣優先' },
+                ] as Array<{ id: OptimizationPriority; label: string }>
+              ).map((opt) => {
+                const active = config.priority === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateConfig({ priority: opt.id })}
+                    className={`py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-white text-ch-navy font-semibold shadow-xs'
+                        : 'text-slate-600 hover:text-ch-navy'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
-        {hasPendingChanges && (
+        {!isReadOnly && hasPendingChanges && (
           <button
             type="button"
             onClick={onApplyAndGenerate}
@@ -454,171 +508,185 @@ export function RosterSidebar({
         )}
       </div>
 
-      {/* Section 2: Fixed Pairs */}
-      <div className="p-5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-ch-navy">固定搭檔組合</h3>
-          <span className="text-xs text-slate-500 font-mono-num">
-            已鎖定 {fixedPairs.length} 組
-          </span>
-        </div>
-
-        {fixedPairs.length === 0 ? (
-          <p className="text-xs text-slate-500">
-            目前無固定搭檔，全員皆依評分動態配對。
-          </p>
-        ) : (
-          <ul className="divide-y divide-[#E8F0F4] border-y border-[#E8F0F4]">
-            {fixedPairs.map((fp) => {
-              const p1 = byId.get(fp.player1Id);
-              const p2 = byId.get(fp.player2Id);
-              if (!p1 || !p2) return null;
-              const sum = Number((p1.score + p2.score).toFixed(1));
-              return (
-                <li
-                  key={fp.id}
-                  className="py-2 flex items-center justify-between gap-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <div className="font-medium text-ch-ink truncate">
-                      <span className="font-mono-num text-slate-400">#{p1.id}</span>{' '}
-                      {p1.name}
-                      <span className="mx-1.5 text-slate-400">+</span>
-                      <span className="font-mono-num text-slate-400">#{p2.id}</span>{' '}
-                      {p2.name}
-                    </div>
-                    <div className="text-slate-500 font-mono-num mt-0.5">
-                      合分 {sum} · 固定同組上場
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPairFeedback(null);
-                      onRemoveFixedPair(fp.id);
-                    }}
-                    aria-label={`移除 ${p1.name} 與 ${p2.name} 的固定組合`}
-                    className="p-1.5 text-slate-400 hover:text-red-600 rounded-md transition-colors shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        {availablePlayers.length >= 2 && (
-          <div className="space-y-2 pt-1">
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                aria-label="選擇第一位固定搭檔"
-                value={p1Id}
-                onChange={(e) => {
-                  setSelectedP1(e.target.value);
-                  setPairFeedback(null);
-                }}
-                className="w-full text-xs bg-[#F7FAFC] border border-ch-border rounded-lg px-2.5 py-2 text-ch-ink focus:outline-none focus:border-ch-teal"
-              >
-                {availablePlayers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    #{p.id} {p.name} ({p.score})
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="選擇第二位固定搭檔"
-                value={p2Id}
-                onChange={(e) => {
-                  setSelectedP2(e.target.value);
-                  setPairFeedback(null);
-                }}
-                className="w-full text-xs bg-[#F7FAFC] border border-ch-border rounded-lg px-2.5 py-2 text-ch-ink focus:outline-none focus:border-ch-teal"
-              >
-                {p2Options.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    #{p.id} {p.name} ({p.score})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button
-              type="button"
-              onClick={handleAddPair}
-              disabled={!canAttemptAddPair}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium text-ch-navy bg-ch-well hover:bg-[#DDE9F0] disabled:opacity-50 rounded-lg transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>加入固定組合</span>
-            </button>
-          </div>
-        )}
-
-        {(pairFeedback || validationError) && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2.5"
-          >
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <span>{pairFeedback || validationError}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Section 3: Active Player List with Database Dropdown Picker */}
-      <div className="p-5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-ch-navy">選手名單</h3>
-          <div className="flex items-center gap-2 text-xs">
-            <button
-              type="button"
-              onClick={onOpenDbImportModal}
-              className="font-medium text-ch-teal-dark hover:text-ch-navy underline-offset-2 hover:underline whitespace-nowrap"
-            >
-              從資料庫匯入
-            </button>
-            <span className="text-ch-border" aria-hidden="true">
-              ·
+      {/* Section 2: Fixed Pairs (completely hidden in read-only mode) */}
+      {!isReadOnly && (
+        <div className="p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-ch-navy">固定搭檔組合</h3>
+            <span className="text-xs text-slate-500 font-mono-num">
+              已鎖定 {fixedPairs.length} 組
             </span>
-            <button
-              type="button"
-              onClick={onOpenFullRoster}
-              className="text-slate-500 hover:text-ch-navy underline-offset-2 hover:underline whitespace-nowrap"
-            >
-              管理資料庫
-            </button>
           </div>
+
+          {fixedPairs.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              目前無固定搭檔，全員皆依評分動態配對。
+            </p>
+          ) : (
+            <ul className="divide-y divide-[#E8F0F4] border-y border-[#E8F0F4]">
+              {fixedPairs.map((fp) => {
+                const p1 = byId.get(fp.player1Id);
+                const p2 = byId.get(fp.player2Id);
+                if (!p1 || !p2) return null;
+                const sum = Number((p1.score + p2.score).toFixed(1));
+                return (
+                  <li
+                    key={fp.id}
+                    className="py-2 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium text-ch-ink truncate">
+                        <span className="font-mono-num text-slate-400">#{p1.id}</span>{' '}
+                        {p1.name}
+                        <span className="mx-1.5 text-slate-400">+</span>
+                        <span className="font-mono-num text-slate-400">#{p2.id}</span>{' '}
+                        {p2.name}
+                      </div>
+                      <div className="text-slate-500 font-mono-num mt-0.5">
+                        合分 {sum} · 固定同組上場
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPairFeedback(null);
+                        onRemoveFixedPair(fp.id);
+                      }}
+                      aria-label={`移除 ${p1.name} 與 ${p2.name} 的固定組合`}
+                      className="p-1.5 text-slate-400 hover:text-red-600 rounded-md transition-colors shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {availablePlayers.length >= 2 && (
+            <div className="space-y-2 pt-1">
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  aria-label="選擇第一位固定搭檔"
+                  value={p1Id}
+                  onChange={(e) => {
+                    setSelectedP1(e.target.value);
+                    setPairFeedback(null);
+                  }}
+                  className="w-full text-xs bg-[#F7FAFC] border border-ch-border rounded-lg px-2.5 py-2 text-ch-ink focus:outline-none focus:border-ch-teal"
+                >
+                  {availablePlayers.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      #{p.id} {p.name} ({p.score})
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="選擇第二位固定搭檔"
+                  value={p2Id}
+                  onChange={(e) => {
+                    setSelectedP2(e.target.value);
+                    setPairFeedback(null);
+                  }}
+                  className="w-full text-xs bg-[#F7FAFC] border border-ch-border rounded-lg px-2.5 py-2 text-ch-ink focus:outline-none focus:border-ch-teal"
+                >
+                  {p2Options.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      #{p.id} {p.name} ({p.score})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={handleAddPair}
+                disabled={!canAttemptAddPair}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium text-ch-navy bg-ch-well hover:bg-[#DDE9F0] disabled:opacity-50 rounded-lg transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>加入固定組合</span>
+              </button>
+            </div>
+          )}
+
+          {(pairFeedback || validationError) && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2.5"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{pairFeedback || validationError}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Section 3: Active Player List with Database Dropdown Picker (Locked in Read-Only Mode) */}
+      <div className="p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-ch-navy">
+            選手名單（{players.length} 人）
+          </h3>
+          {!isReadOnly && (
+            <div className="flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={onOpenDbImportModal}
+                className="font-medium text-ch-teal-dark hover:text-ch-navy underline-offset-2 hover:underline whitespace-nowrap"
+              >
+                從資料庫匯入
+              </button>
+              <span className="text-ch-border" aria-hidden="true">
+                ·
+              </span>
+              <button
+                type="button"
+                onClick={onOpenFullRoster}
+                className="text-slate-500 hover:text-ch-navy underline-offset-2 hover:underline whitespace-nowrap"
+              >
+                管理資料庫
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Toggle between Dropdown Selection from Database vs Manual Text Input */}
-        <div className="grid grid-cols-2 gap-1 p-1 bg-ch-well rounded-lg">
-          <button
-            type="button"
-            onClick={() => setRosterInputMode('dropdown')}
-            className={`py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-              rosterInputMode === 'dropdown'
-                ? 'bg-white text-ch-navy font-semibold shadow-xs'
-                : 'text-slate-600 hover:text-ch-navy'
-            }`}
-          >
-            資料庫拉選（{database.length}人）
-          </button>
-          <button
-            type="button"
-            onClick={() => setRosterInputMode('manual')}
-            className={`py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-              rosterInputMode === 'manual'
-                ? 'bg-white text-ch-navy font-semibold shadow-xs'
-                : 'text-slate-600 hover:text-ch-navy'
-            }`}
-          >
-            手動輸入姓名
-          </button>
-        </div>
+        {!isReadOnly && (
+          <div className="grid grid-cols-2 gap-1 p-1 bg-ch-well rounded-lg">
+            <button
+              type="button"
+              onClick={() => setRosterInputMode('dropdown')}
+              className={`py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                rosterInputMode === 'dropdown'
+                  ? 'bg-white text-ch-navy font-semibold shadow-xs'
+                  : 'text-slate-600 hover:text-ch-navy'
+              }`}
+            >
+              資料庫拉選（{database.length}人）
+            </button>
+            <button
+              type="button"
+              onClick={() => setRosterInputMode('manual')}
+              className={`py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                rosterInputMode === 'manual'
+                  ? 'bg-white text-ch-navy font-semibold shadow-xs'
+                  : 'text-slate-600 hover:text-ch-navy'
+              }`}
+            >
+              手動輸入姓名
+            </button>
+          </div>
+        )}
 
         <div className="grid grid-cols-[24px_1fr] gap-2 pb-1.5 border-b border-[#E8F0F4] text-[11px] font-medium text-slate-400">
           <span>號</span>
-          <span>{rosterInputMode === 'dropdown' ? '從資料庫選擇' : '姓名'}</span>
+          <span>
+            {isReadOnly
+              ? '參賽選手'
+              : rosterInputMode === 'dropdown'
+              ? '從資料庫選擇'
+              : '姓名'}
+          </span>
         </div>
 
         <div className="divide-y divide-[#E8F0F4] max-h-[420px] overflow-y-auto pr-1">
@@ -635,8 +703,12 @@ export function RosterSidebar({
                 <span className="text-xs font-mono-num text-slate-400">
                   {String(p.id).padStart(2, '0')}
                 </span>
-                <div className="flex items-center gap-1.5 min-w-0">
-                  {rosterInputMode === 'dropdown' ? (
+                <div className="flex items-center justify-between gap-1.5 min-w-0">
+                  {isReadOnly ? (
+                    <span className="text-xs font-medium text-ch-ink truncate py-1">
+                      {p.name}
+                    </span>
+                  ) : rosterInputMode === 'dropdown' ? (
                     <select
                       aria-label={`${p.id} 號從選手資料庫選擇`}
                       value={selectValue}
@@ -679,7 +751,7 @@ export function RosterSidebar({
                       className="w-full min-w-0 text-xs text-ch-ink bg-[#F7FAFC] border border-ch-border hover:border-ch-teal-border focus:border-ch-teal focus:bg-white rounded px-2 py-1.5 focus:outline-none transition-colors"
                     />
                   )}
-                  {isLocked && (
+                  {!isReadOnly && isLocked && (
                     <Lock
                       className="w-3 h-3 text-ch-gold-ink shrink-0"
                       aria-label="固定搭檔成員"

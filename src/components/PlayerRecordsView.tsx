@@ -6,6 +6,7 @@ interface PlayerRecordsViewProps {
   players: Player[];
   result: ScheduleResult;
   initialExpandedPlayerId: number | null;
+  isReadOnly?: boolean;
 }
 
 type SortKey = 'id' | 'score' | 'games' | 'uniqueOpponents' | 'avgDiff';
@@ -14,12 +15,16 @@ export function PlayerRecordsView({
   players,
   result,
   initialExpandedPlayerId,
+  isReadOnly = false,
 }: PlayerRecordsViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>('id');
   const [expandedId, setExpandedId] = useState<number | null>(
     initialExpandedPlayerId
   );
+
+  const effectiveSortBy: SortKey =
+    isReadOnly && (sortBy === 'score' || sortBy === 'avgDiff') ? 'id' : sortBy;
 
   const byId = new Map(players.map((p) => [p.id, p]));
   const totalOtherPlayers = players.length - 1;
@@ -35,7 +40,7 @@ export function PlayerRecordsView({
       );
     })
     .sort((a, b) => {
-      switch (sortBy) {
+      switch (effectiveSortBy) {
         case 'score':
           return b.player.score - a.player.score || a.player.id - b.player.id;
         case 'games':
@@ -90,14 +95,14 @@ export function PlayerRecordsView({
             </label>
             <select
               id="records-sort"
-              value={sortBy}
+              value={effectiveSortBy}
               onChange={(e) => setSortBy(e.target.value as SortKey)}
               className="text-xs bg-white border border-ch-border rounded-lg px-2.5 py-1.5 text-ch-ink focus:outline-none focus:border-ch-teal"
             >
               <option value="id">選手編號</option>
-              <option value="score">實力評分（高至低）</option>
+              {!isReadOnly && <option value="score">實力評分（高至低）</option>}
               <option value="uniqueOpponents">不同對手數（高至低）</option>
-              <option value="avgDiff">平均分差（低至高）</option>
+              {!isReadOnly && <option value="avgDiff">平均分差（低至高）</option>}
               <option value="games">出賽場數</option>
             </select>
           </div>
@@ -110,11 +115,15 @@ export function PlayerRecordsView({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-ch-navy-mid border-b border-ch-navy-mid text-xs font-semibold text-white">
-                <th className="py-3 pl-4 pr-3 w-44">選手 / 評分</th>
+                <th className="py-3 pl-4 pr-3 w-44">
+                  {isReadOnly ? '選手' : '選手 / 評分'}
+                </th>
                 <th className="py-3 px-3 w-32 text-right">
                   {result.courtMode === 'single_a' ? '出賽場數' : '場數（A / B）'}
                 </th>
-                <th className="py-3 px-3 w-28 text-right">平均分差</th>
+                <th className="py-3 px-3 w-28 text-right">
+                  {isReadOnly ? '輪休次數' : '平均分差'}
+                </th>
                 <th className="py-3 px-4 min-w-[240px]">隊友紀錄（同組搭檔）</th>
                 <th className="py-3 px-4 min-w-[320px]">對抗對手紀錄（交手次數）</th>
               </tr>
@@ -130,7 +139,7 @@ export function PlayerRecordsView({
                 filtered.map((rec) => {
                   const isExpanded = expandedId === rec.player.id;
                   const maxPossibleOpponents =
-                    totalOtherPlayers - (rec.fixedPartnerId ? 1 : 0);
+                    totalOtherPlayers - (!isReadOnly && rec.fixedPartnerId ? 1 : 0);
 
                   return (
                     <tr key={rec.player.id} className="group align-top">
@@ -165,15 +174,17 @@ export function PlayerRecordsView({
                                   {rec.player.name}
                                 </span>
                               </div>
-                              <div className="pl-5 mt-0.5 text-xs text-slate-500 font-mono-num">
-                                評分 {rec.player.score}
-                                {rec.fixedPartnerId && (
-                                  <span className="font-sans text-ch-gold-ink font-medium">
-                                    {' '}
-                                    · 固定搭 #{rec.fixedPartnerId}
-                                  </span>
-                                )}
-                              </div>
+                              {!isReadOnly && (
+                                <div className="pl-5 mt-0.5 text-xs text-slate-500 font-mono-num">
+                                  評分 {rec.player.score}
+                                  {rec.fixedPartnerId && (
+                                    <span className="font-sans text-ch-gold-ink font-medium">
+                                      {' '}
+                                      · 固定搭 #{rec.fixedPartnerId}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </div>
 
                             {/* Games & A/B Split */}
@@ -188,21 +199,34 @@ export function PlayerRecordsView({
                               </div>
                             </div>
 
-                            {/* Avg Match Diff */}
+                            {/* Avg Match Diff (or Rest summary in read-only mode) */}
                             <div className="py-3.5 px-3 text-right">
-                              <div className="font-mono-num text-ch-ink">
-                                {rec.avgMatchDiff}
-                              </div>
-                              <div className="mt-0.5 text-xs text-slate-500 font-mono-num">
-                                輪休 {rec.restCount} 次
-                              </div>
+                              {isReadOnly ? (
+                                <>
+                                  <div className="font-mono-num text-ch-ink">
+                                    {rec.restCount} 次
+                                  </div>
+                                  <div className="mt-0.5 text-xs text-slate-500 font-mono-num">
+                                    最長連休 {rec.maxConsecutiveRests} 輪
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <div className="font-mono-num text-ch-ink">
+                                    {rec.avgMatchDiff}
+                                  </div>
+                                  <div className="mt-0.5 text-xs text-slate-500 font-mono-num">
+                                    輪休 {rec.restCount} 次
+                                  </div>
+                                </>
+                              )}
                             </div>
 
                             {/* Teammates list */}
                             <div className="py-3.5 px-4">
                               <div className="text-xs text-slate-500 mb-1">
                                 共 {rec.uniqueTeammatesCount} 位
-                                {rec.duplicateTeammateEvents > 0 && (
+                                {!isReadOnly && rec.duplicateTeammateEvents > 0 && (
                                   <span className="text-ch-gold-ink font-medium">
                                     {' '}
                                     · 非固定重複 {rec.duplicateTeammateEvents} 次
@@ -210,29 +234,32 @@ export function PlayerRecordsView({
                                 )}
                               </div>
                               <div className="text-xs leading-relaxed text-ch-ink">
-                                {rec.teammates.map((tm, idx) => (
-                                  <span key={tm.playerId}>
-                                    {idx > 0 && (
-                                      <span className="text-ch-border mx-1.5">/</span>
-                                    )}
-                                    <span
-                                      className={
-                                        tm.isFixed
-                                          ? 'text-ch-teal-dark font-semibold'
+                                {rec.teammates.map((tm, idx) => {
+                                  const showFixed = !isReadOnly && tm.isFixed;
+                                  return (
+                                    <span key={tm.playerId}>
+                                      {idx > 0 && (
+                                        <span className="text-ch-border mx-1.5">/</span>
+                                      )}
+                                      <span
+                                        className={
+                                          showFixed
+                                            ? 'text-ch-teal-dark font-semibold'
+                                            : tm.count > 1
+                                            ? 'text-ch-gold-ink font-medium'
+                                            : 'text-ch-ink'
+                                        }
+                                      >
+                                        {formatPlayerShort(tm.playerId)}
+                                        {showFixed
+                                          ? `（固定×${tm.count}）`
                                           : tm.count > 1
-                                          ? 'text-ch-gold-ink font-medium'
-                                          : 'text-ch-ink'
-                                      }
-                                    >
-                                      {formatPlayerShort(tm.playerId)}
-                                      {tm.isFixed
-                                        ? `（固定×${tm.count}）`
-                                        : tm.count > 1
-                                        ? ` ×${tm.count}`
-                                        : ''}
+                                          ? ` ×${tm.count}`
+                                          : ''}
+                                      </span>
                                     </span>
-                                  </span>
-                                ))}
+                                  );
+                                })}
                               </div>
                             </div>
 
@@ -316,7 +343,7 @@ export function PlayerRecordsView({
                                       </>
                                     )}
                                   </div>
-                                  {entry.court !== 'REST' && (
+                                  {!isReadOnly && entry.court !== 'REST' && (
                                     <span className="font-mono-num text-slate-500 shrink-0">
                                       {entry.teamScore}:{entry.opponentScore} (差{entry.scoreDiff})
                                     </span>

@@ -1554,7 +1554,8 @@ export function analyzeSchedule(
 export function formatScheduleForLine(
   players: Player[],
   result: ScheduleResult,
-  fixedPairs: FixedPair[]
+  fixedPairs: FixedPair[],
+  hideSensitive = false
 ): string {
   const byId = new Map(players.map((p) => [p.id, p]));
   const fmtPlayer = (id: number) => {
@@ -1562,7 +1563,9 @@ export function formatScheduleForLine(
     return p ? `${p.id}.${p.name}` : `#${id}`;
   };
   const fmtTeam = (t: Team) =>
-    `${fmtPlayer(t.playerIds[0])} + ${fmtPlayer(t.playerIds[1])}${t.isFixedPair ? '[固]' : ''}(${t.totalScore})`;
+    hideSensitive
+      ? `${fmtPlayer(t.playerIds[0])} + ${fmtPlayer(t.playerIds[1])}`
+      : `${fmtPlayer(t.playerIds[0])} + ${fmtPlayer(t.playerIds[1])}${t.isFixedPair ? '[固]' : ''}(${t.totalScore})`;
 
   const modeLabel = result.courtMode === 'single_a' ? '僅開 A 場' : 'A / B 雙場';
   const gamesSpan =
@@ -1576,17 +1579,19 @@ export function formatScheduleForLine(
   lines.push(
     `共 ${players.length} 人 · ${result.metrics.totalRounds} 輪 · ${result.metrics.totalMatches} 場 · 每人 ${gamesSpan}`
   );
-  if (fixedPairs.length > 0) {
+  if (!hideSensitive && fixedPairs.length > 0) {
     const fpStr = fixedPairs
       .map((fp) => `${fmtPlayer(fp.player1Id)} & ${fmtPlayer(fp.player2Id)}`)
       .join('、');
     lines.push(`固定搭檔：${fpStr}`);
   }
-  lines.push(
-    result.courtMode === 'single_a'
-      ? `平均分差：${result.metrics.avgScoreDiff} ｜ 連打次數：${result.metrics.backToBackPlayCount} ｜ 非固定隊友重複：${result.metrics.nonFixedTeammateRepeats}`
-      : `平均分差：${result.metrics.avgScoreDiff} ｜ 撞場衝突：${result.metrics.courtConflicts} ｜ 非固定隊友重複：${result.metrics.nonFixedTeammateRepeats}`
-  );
+  if (!hideSensitive) {
+    lines.push(
+      result.courtMode === 'single_a'
+        ? `平均分差：${result.metrics.avgScoreDiff} ｜ 連打次數：${result.metrics.backToBackPlayCount} ｜ 非固定隊友重複：${result.metrics.nonFixedTeammateRepeats}`
+        : `平均分差：${result.metrics.avgScoreDiff} ｜ 撞場衝突：${result.metrics.courtConflicts} ｜ 非固定隊友重複：${result.metrics.nonFixedTeammateRepeats}`
+    );
+  }
   lines.push('');
 
   for (const r of result.rounds) {
@@ -1595,16 +1600,18 @@ export function formatScheduleForLine(
       r.courtA.score1 || r.courtA.score2
         ? ` [${r.courtA.score1 || 0}:${r.courtA.score2 || 0}]`
         : '';
+    const diffA = hideSensitive ? '' : ` (差${r.courtA.scoreDiff})`;
     lines.push(
-      `  A場：${fmtTeam(r.courtA.team1)} vs ${fmtTeam(r.courtA.team2)} (差${r.courtA.scoreDiff})${scoreA}`
+      `  A場：${fmtTeam(r.courtA.team1)} vs ${fmtTeam(r.courtA.team2)}${diffA}${scoreA}`
     );
     if (r.courtB) {
       const scoreB =
         r.courtB.score1 || r.courtB.score2
           ? ` [${r.courtB.score1 || 0}:${r.courtB.score2 || 0}]`
           : '';
+      const diffB = hideSensitive ? '' : ` (差${r.courtB.scoreDiff})`;
       lines.push(
-        `  B場：${fmtTeam(r.courtB.team1)} vs ${fmtTeam(r.courtB.team2)} (差${r.courtB.scoreDiff})${scoreB}`
+        `  B場：${fmtTeam(r.courtB.team1)} vs ${fmtTeam(r.courtB.team2)}${diffB}${scoreB}`
       );
     }
     if (r.restingIds.length > 0) {
@@ -1623,15 +1630,22 @@ export function formatScheduleForLine(
           }`
       )
       .join('、');
+    const nameWithOptionalScore = hideSensitive
+      ? `${rec.player.id}.${rec.player.name}`
+      : `${rec.player.id}.${rec.player.name}(${rec.player.score})`;
     lines.push(
-      `${rec.player.id}.${rec.player.name}(${rec.player.score})｜${rec.gamesPlayed}場｜不同對手${rec.uniqueOpponentsCount}位｜隊友：${tms}`
+      `${nameWithOptionalScore}｜${rec.gamesPlayed}場｜不同對手${rec.uniqueOpponentsCount}位｜隊友：${tms}`
     );
   }
 
   return lines.join('\n');
 }
 
-export function buildScheduleCsv(players: Player[], result: ScheduleResult): string {
+export function buildScheduleCsv(
+  players: Player[],
+  result: ScheduleResult,
+  hideSensitive = false
+): string {
   const byId = new Map(players.map((p) => [p.id, p]));
   const nameOf = (id: number) => {
     const p = byId.get(id);
@@ -1647,71 +1661,106 @@ export function buildScheduleCsv(players: Player[], result: ScheduleResult): str
   };
 
   const rows: Array<Array<string | number>> = [
-    [
-      '輪次',
-      '時段',
-      '場地',
-      '隊伍一選手',
-      '隊伍一總分',
-      '隊伍二選手',
-      '隊伍二總分',
-      '實力分差',
-      '比分',
-      '該輪輪休',
-    ],
+    hideSensitive
+      ? ['輪次', '時段', '場地', '隊伍一選手', '隊伍二選手', '比分', '該輪輪休']
+      : [
+          '輪次',
+          '時段',
+          '場地',
+          '隊伍一選手',
+          '隊伍一總分',
+          '隊伍二選手',
+          '隊伍二總分',
+          '實力分差',
+          '比分',
+          '該輪輪休',
+        ],
   ];
 
   for (const r of result.rounds) {
     const restText = r.restingIds.map(nameOf).join(' / ');
     const slotText = `${r.startTime}-${r.endTime}`;
     const pushMatch = (m: Match) => {
-      rows.push([
-        `第 ${r.round} 輪`,
-        slotText,
-        `${m.court} 場`,
-        `${nameOf(m.team1.playerIds[0])} & ${nameOf(m.team1.playerIds[1])}`,
-        m.team1.totalScore,
-        `${nameOf(m.team2.playerIds[0])} & ${nameOf(m.team2.playerIds[1])}`,
-        m.team2.totalScore,
-        m.scoreDiff,
-        m.score1 || m.score2 ? `${m.score1 || 0} : ${m.score2 || 0}` : '',
-        restText,
-      ]);
+      const liveScore = m.score1 || m.score2 ? `${m.score1 || 0} : ${m.score2 || 0}` : '';
+      if (hideSensitive) {
+        rows.push([
+          `第 ${r.round} 輪`,
+          slotText,
+          `${m.court} 場`,
+          `${nameOf(m.team1.playerIds[0])} & ${nameOf(m.team1.playerIds[1])}`,
+          `${nameOf(m.team2.playerIds[0])} & ${nameOf(m.team2.playerIds[1])}`,
+          liveScore,
+          restText,
+        ]);
+      } else {
+        rows.push([
+          `第 ${r.round} 輪`,
+          slotText,
+          `${m.court} 場`,
+          `${nameOf(m.team1.playerIds[0])} & ${nameOf(m.team1.playerIds[1])}`,
+          m.team1.totalScore,
+          `${nameOf(m.team2.playerIds[0])} & ${nameOf(m.team2.playerIds[1])}`,
+          m.team2.totalScore,
+          m.scoreDiff,
+          liveScore,
+          restText,
+        ]);
+      }
     };
     pushMatch(r.courtA);
     if (r.courtB) pushMatch(r.courtB);
   }
 
   rows.push([]);
-  rows.push([
-    '編號',
-    '姓名',
-    '評分',
-    '總場數',
-    'A場',
-    'B場',
-    '不重複對手數',
-    '隊友紀錄',
-    '對手紀錄',
-  ]);
+  rows.push(
+    hideSensitive
+      ? ['編號', '姓名', '總場數', 'A場', 'B場', '不重複對手數', '隊友紀錄', '對手紀錄']
+      : [
+          '編號',
+          '姓名',
+          '評分',
+          '總場數',
+          'A場',
+          'B場',
+          '不重複對手數',
+          '隊友紀錄',
+          '對手紀錄',
+        ]
+  );
   for (const rec of result.records) {
     const tmStr = rec.teammates
-      .map((t) => `${nameOf(t.playerId)}(${t.count}次${t.isFixed ? '/固定' : ''})`)
+      .map(
+        (t) =>
+          `${nameOf(t.playerId)}(${t.count}次${!hideSensitive && t.isFixed ? '/固定' : ''})`
+      )
       .join(' ; ');
     const oppStr = rec.opponents
       .map((o) => `${nameOf(o.playerId)}(${o.count}次)`)
       .join(' ; ');
-    rows.push([
-      rec.player.id,
-      rec.player.name,
-      rec.player.score,
-      rec.gamesPlayed,
-      rec.courtACount,
-      rec.courtBCount,
-      rec.uniqueOpponentsCount,
-      tmStr,
-      oppStr,
-    ]);
+    if (hideSensitive) {
+      rows.push([
+        rec.player.id,
+        rec.player.name,
+        rec.gamesPlayed,
+        rec.courtACount,
+        rec.courtBCount,
+        rec.uniqueOpponentsCount,
+        tmStr,
+        oppStr,
+      ]);
+    } else {
+      rows.push([
+        rec.player.id,
+        rec.player.name,
+        rec.player.score,
+        rec.gamesPlayed,
+        rec.courtACount,
+        rec.courtBCount,
+        rec.uniqueOpponentsCount,
+        tmStr,
+        oppStr,
+      ]);
+    }
   }
 
   return '\uFEFF' + rows.map((row) => row.map(escapeCsv).join(',')).join('\n');

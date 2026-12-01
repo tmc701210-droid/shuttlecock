@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AlertCircle } from 'lucide-react';
 import {
   ActiveTab,
   DatabasePlayer,
@@ -23,6 +24,11 @@ import {
   generateSchedule,
   validateFixedPairs,
 } from './utils/scheduler';
+import {
+  buildReadOnlyShareUrl,
+  copyTextReliably,
+  readShareStateFromLocation,
+} from './utils/shareLink';
 import { TopBar } from './components/TopBar';
 import { RosterSidebar } from './components/RosterSidebar';
 import { ScheduleBoard } from './components/ScheduleBoard';
@@ -256,21 +262,34 @@ function loadInitialData(): InitialAppData {
 }
 
 export default function App() {
+  const shareResult = useMemo(() => readShareStateFromLocation(), []);
+  const isReadOnly = shareResult.status === 'ok';
+  const sharedData = shareResult.status === 'ok' ? shareResult.data : null;
+  const [shareDecodeError, setShareDecodeError] = useState<string | null>(
+    shareResult.status === 'error' ? shareResult.message : null
+  );
+
   const initial = useMemo(() => loadInitialData(), []);
 
-  const [players, setPlayers] = useState<Player[]>(initial.players);
+  const [players, setPlayers] = useState<Player[]>(
+    sharedData ? sharedData.players : initial.players
+  );
   const [database, setDatabase] = useState<DatabasePlayer[]>(initial.database);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(
     initial.lastSavedAt
   );
   const [dbVersion, setDbVersion] = useState(0);
-  const [fixedPairs, setFixedPairs] = useState<FixedPair[]>(initial.fixedPairs);
-  const [config, setConfig] = useState<ScheduleConfig>(initial.config);
+  const [fixedPairs, setFixedPairs] = useState<FixedPair[]>(
+    sharedData ? sharedData.fixedPairs : initial.fixedPairs
+  );
+  const [config, setConfig] = useState<ScheduleConfig>(
+    sharedData ? sharedData.config : initial.config
+  );
   const [activeTab, setActiveTab] = useState<ActiveTab>('schedule');
   const [isDbImportModalOpen, setIsDbImportModalOpen] = useState(false);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [savedSchedules, setSavedSchedules] = useState<SavedScheduleRecord[]>(
-    () => loadSavedHistory()
+    () => (isReadOnly ? [] : loadSavedHistory())
   );
   const [activeRecordId, setActiveRecordId] = useState<string | null>(null);
   const [expandedRecordPlayerId, setExpandedRecordPlayerId] = useState<
@@ -280,15 +299,17 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [schedule, setSchedule] = useState<ScheduleResult>(() =>
-    generateSchedule(initial.players, initial.fixedPairs, initial.config, 20261130)
+    sharedData
+      ? sharedData.schedule
+      : generateSchedule(initial.players, initial.fixedPairs, initial.config, 20261130)
   );
 
   const linkedRecord = useMemo(
     () =>
-      activeRecordId
+      !isReadOnly && activeRecordId
         ? savedSchedules.find((r) => r.id === activeRecordId) ?? null
         : null,
-    [activeRecordId, savedSchedules]
+    [isReadOnly, activeRecordId, savedSchedules]
   );
 
   const validation = useMemo(
@@ -296,15 +317,16 @@ export default function App() {
     [players, fixedPairs, config.courtMode]
   );
 
-  // Persist active roster, fixed pairs, and config cleanly in localStorage
+  // Persist active roster, fixed pairs, and config cleanly in localStorage (disabled in read-only mode)
   useEffect(() => {
+    if (isReadOnly) return;
     try {
       const payload: SavedState = { players, fixedPairs, config };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage quota errors
     }
-  }, [players, fixedPairs, config]);
+  }, [isReadOnly, players, fixedPairs, config]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -316,12 +338,21 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
+  const handleSelectTab = (tab: ActiveTab) => {
+    if (isReadOnly && (tab === 'roster' || tab === 'history')) {
+      setActiveTab('schedule');
+      return;
+    }
+    setActiveTab(tab);
+  };
+
   const runScheduler = (
     nextPlayers: Player[],
     nextPairs: FixedPair[],
     nextConfig: ScheduleConfig,
     notify?: string
   ) => {
+    if (isReadOnly) return;
     const check = validateFixedPairs(nextPlayers, nextPairs, nextConfig.courtMode);
     if (!check.valid) return;
     const nextResult = generateSchedule(nextPlayers, nextPairs, nextConfig);
@@ -332,10 +363,34 @@ export default function App() {
   };
 
   const handleRegenerate = () => {
+    if (isReadOnly) return;
     runScheduler(players, fixedPairs, config, '已依目前設定重新隨機產生最佳化賽程');
   };
 
+  const handleCopyShareLink = async () => {
+    if (!validation.valid) return;
+    try {
+      const shareUrl = buildReadOnlyShareUrl({
+        players,
+        fixedPairs,
+        config,
+        schedule,
+        title: linkedRecord?.title ?? sharedData?.title,
+        sessionDate: linkedRecord?.sessionDate ?? sharedData?.sessionDate,
+      });
+      const ok = await copyTextReliably(shareUrl);
+      if (ok) {
+        showToast('已複製唯讀分享連結');
+      } else {
+        showToast('瀏覽器限制自動複製，請確認剪貼簿權限後再試');
+      }
+    } catch {
+      showToast('產生唯讀分享連結時發生錯誤，請稍後再試');
+    }
+  };
+
   const handleChangePlayerCount = (targetCount: number) => {
+    if (isReadOnly) return;
     const clamped = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, targetCount));
     if (clamped === players.length) return;
 
@@ -403,6 +458,7 @@ export default function App() {
     id: number,
     patch: Partial<Pick<Player, 'name' | 'score' | 'dbId'>>
   ) => {
+    if (isReadOnly) return;
     setPlayers((prev) =>
       prev.map((p) => (p.id === id ? { ...p, ...patch } : p))
     );
@@ -412,6 +468,7 @@ export default function App() {
   };
 
   const handleSelectPlayerFromDb = (slotId: number, member: DatabasePlayer) => {
+    if (isReadOnly) return;
     setPlayers((prev) =>
       prev.map((p) =>
         p.id === slotId
@@ -571,6 +628,7 @@ export default function App() {
   };
 
   const handleAddFixedPair = (p1Id: number, p2Id: number) => {
+    if (isReadOnly) return;
     const nextPairs: FixedPair[] = [
       ...fixedPairs,
       { id: `fp-${p1Id}-${p2Id}-${Date.now()}`, player1Id: p1Id, player2Id: p2Id },
@@ -582,12 +640,14 @@ export default function App() {
   };
 
   const handleRemoveFixedPair = (pairId: string) => {
+    if (isReadOnly) return;
     const nextPairs = fixedPairs.filter((fp) => fp.id !== pairId);
     setFixedPairs(nextPairs);
     runScheduler(players, nextPairs, config, '已解除固定組合並更新賽程');
   };
 
   const handleUpdateConfig = (patch: Partial<ScheduleConfig>) => {
+    if (isReadOnly) return;
     const nextConfig = { ...config, ...patch };
     setConfig(nextConfig);
     runScheduler(players, fixedPairs, nextConfig);
@@ -597,6 +657,7 @@ export default function App() {
     matchId: string,
     patch: Partial<Pick<Match, 'score1' | 'score2' | 'completed'>>
   ) => {
+    if (isReadOnly) return;
     setSchedule((prev) => ({
       ...prev,
       rounds: prev.rounds.map((r) => ({
@@ -615,7 +676,12 @@ export default function App() {
     targetSchedule: ScheduleResult = schedule,
     targetPairs: FixedPair[] = fixedPairs
   ) => {
-    const text = formatScheduleForLine(targetPlayers, targetSchedule, targetPairs);
+    const text = formatScheduleForLine(
+      targetPlayers,
+      targetSchedule,
+      targetPairs,
+      isReadOnly
+    );
     try {
       await navigator.clipboard.writeText(text);
       showToast('已複製純文字賽程表，可直接貼至群組分享');
@@ -629,7 +695,7 @@ export default function App() {
     targetSchedule: ScheduleResult = schedule,
     filenamePrefix?: string
   ) => {
-    const csv = buildScheduleCsv(targetPlayers, targetSchedule);
+    const csv = buildScheduleCsv(targetPlayers, targetSchedule, isReadOnly);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -733,10 +799,35 @@ export default function App() {
     <div className="min-h-screen flex flex-col text-ch-ink">
       <TopBar
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
         onRegenerate={handleRegenerate}
+        onCopyShareLink={handleCopyShareLink}
         isDisabled={!validation.valid}
+        isReadOnly={isReadOnly}
+        sharedTitle={sharedData?.title}
+        sharedDate={sharedData?.sessionDate}
       />
+
+      {shareDecodeError && (
+        <div
+          role="alert"
+          className="no-print bg-red-50 border-b border-red-200 text-red-800"
+        >
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-red-600" aria-hidden="true" />
+              <span>{shareDecodeError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShareDecodeError(null)}
+              className="text-red-700 hover:text-red-900 font-medium underline underline-offset-2 whitespace-nowrap"
+            >
+              關閉提示
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Print-only heading */}
       <div className="hidden print:block px-6 pt-4 pb-2 border-b border-slate-300">
@@ -753,7 +844,8 @@ export default function App() {
           {schedule.metrics.minGames === schedule.metrics.maxGames
             ? `${schedule.metrics.minGames}`
             : `${schedule.metrics.minGames}–${schedule.metrics.maxGames}`}{' '}
-          場 · 平均分差 {schedule.metrics.avgScoreDiff} ·{' '}
+          場
+          {!isReadOnly && ` · 平均分差 ${schedule.metrics.avgScoreDiff}`} ·{' '}
           {schedule.courtMode === 'single_a'
             ? `連打 ${schedule.metrics.backToBackPlayCount} 次`
             : `撞場衝突 ${schedule.metrics.courtConflicts}`}
@@ -779,8 +871,11 @@ export default function App() {
               onApplyAndGenerate={() =>
                 runScheduler(players, fixedPairs, config, '已套用新名單與評分並重新均衡排程')
               }
-              onOpenFullRoster={() => setActiveTab('roster')}
-              onOpenDbImportModal={() => setIsDbImportModalOpen(true)}
+              onOpenFullRoster={() => handleSelectTab('roster')}
+              onOpenDbImportModal={() => {
+                if (!isReadOnly) setIsDbImportModalOpen(true);
+              }}
+              isReadOnly={isReadOnly}
             />
             <ScheduleBoard
               players={players}
@@ -791,8 +886,11 @@ export default function App() {
               onCopyLineText={() => handleCopyLineText()}
               onExportCsv={() => handleExportCsv()}
               onInspectPlayerRecord={handleInspectPlayerRecord}
-              onOpenSaveModal={() => setIsSaveModalOpen(true)}
-              onOpenHistory={() => setActiveTab('history')}
+              onOpenSaveModal={() => {
+                if (!isReadOnly) setIsSaveModalOpen(true);
+              }}
+              onOpenHistory={() => handleSelectTab('history')}
+              isReadOnly={isReadOnly}
             />
           </div>
         )}
@@ -803,6 +901,7 @@ export default function App() {
             players={players}
             result={schedule}
             initialExpandedPlayerId={expandedRecordPlayerId}
+            isReadOnly={isReadOnly}
           />
         )}
 
@@ -811,10 +910,11 @@ export default function App() {
             players={players}
             fixedPairs={fixedPairs}
             result={schedule}
+            isReadOnly={isReadOnly}
           />
         )}
 
-        {activeTab === 'roster' && (
+        {!isReadOnly && activeTab === 'roster' && (
           <RosterManagerView
             key={dbVersion}
             players={players}
@@ -832,7 +932,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'history' && (
+        {!isReadOnly && activeTab === 'history' && (
           <ScheduleHistoryView
             records={savedSchedules}
             activeRecordId={activeRecordId}
@@ -854,7 +954,7 @@ export default function App() {
         )}
       </main>
 
-      {isDbImportModalOpen && (
+      {!isReadOnly && isDbImportModalOpen && (
         <DatabaseImportModal
           isOpen={isDbImportModalOpen}
           database={database}
@@ -864,7 +964,7 @@ export default function App() {
         />
       )}
 
-      {isSaveModalOpen && (
+      {!isReadOnly && isSaveModalOpen && (
         <SaveScheduleModal
           isOpen={isSaveModalOpen}
           playerCount={players.length}
