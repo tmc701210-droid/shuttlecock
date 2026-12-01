@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, Link2 } from 'lucide-react';
 import {
   ActiveTab,
   DatabasePlayer,
@@ -801,12 +801,42 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         onRegenerate={handleRegenerate}
-        onCopyShareLink={handleCopyShareLink}
         isDisabled={!validation.valid}
         isReadOnly={isReadOnly}
         sharedTitle={sharedData?.title}
         sharedDate={sharedData?.sessionDate}
       />
+
+      {/* Dedicated Top Share Bar (sits cleanly below navigation tabs with zero overlap) */}
+      <div className="no-print bg-white/90 border-b border-ch-border">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3">
+          <div className="text-xs text-slate-600 font-mono-num truncate">
+            <span>{players.length} 人</span>
+            <span className="mx-1.5 text-ch-border" aria-hidden="true">
+              ·
+            </span>
+            <span className="font-sans">
+              {schedule.courtMode === 'single_a' ? '僅開 A 場' : 'A / B 雙場'}
+            </span>
+            <span className="mx-1.5 text-ch-border" aria-hidden="true">
+              ·
+            </span>
+            <span>
+              {schedule.metrics.startTime}–{schedule.metrics.endTime}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleCopyShareLink}
+            disabled={!validation.valid}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-ch-navy bg-[#EEF4FF] hover:bg-[#DFEAFE] border border-[#C3D6F5] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ch-teal"
+          >
+            <Link2 className="w-3.5 h-3.5 text-ch-teal-dark shrink-0" aria-hidden="true" />
+            <span>複製唯讀結果連結</span>
+          </button>
+        </div>
+      </div>
 
       {shareDecodeError && (
         <div

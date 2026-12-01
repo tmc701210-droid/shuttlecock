@@ -1,11 +1,10 @@
-import { Link2, Lock, Shuffle } from 'lucide-react';
+import { Lock, Shuffle } from 'lucide-react';
 import { ActiveTab } from '../types/scheduler';
 
 interface TopBarProps {
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
   onRegenerate: () => void;
-  onCopyShareLink: () => void;
   isDisabled: boolean;
   isReadOnly: boolean;
   sharedTitle?: string;
@@ -26,7 +25,6 @@ export function TopBar({
   activeTab,
   onSelectTab,
   onRegenerate,
-  onCopyShareLink,
   isDisabled,
   isReadOnly,
   sharedTitle,
@@ -76,7 +74,7 @@ export function TopBar({
             {/* Precision-cropped shield crest with smooth feathered edges */}
             <span className="relative block w-full h-full overflow-hidden drop-shadow-[0_2px_8px_rgba(0,10,48,0.72)] [mask-image:radial-gradient(ellipse_84%_88%_at_50%_50%,black_64%,transparent_100%)]">
               <img
-                src="/assets/aistudio/image_430413e2.png"
+                src="./assets/aistudio/image_430413e2.png"
                 alt=""
                 referrerPolicy="no-referrer"
                 className="absolute -top-[37px] -left-[9px] h-[162px] sm:-top-[44px] sm:-left-[10px] sm:h-[192px] w-auto max-w-none select-none brightness-[1.05] contrast-[1.08] saturate-[1.12]"
@@ -131,18 +129,8 @@ export function TopBar({
           })}
         </nav>
 
-        {/* Zone 3: Top Share Link CTA + Primary Regenerate CTA (hidden in read-only mode) */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onCopyShareLink}
-            disabled={isDisabled}
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-white bg-white/12 hover:bg-white/22 border border-white/30 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ch-gold"
-          >
-            <Link2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>複製唯讀結果連結</span>
-          </button>
-
+        {/* Zone 3: Single Primary Regenerate CTA (hidden in read-only mode) */}
+        <div className="flex items-center shrink-0">
           {!isReadOnly && (
             <button
               type="button"
@@ -157,45 +145,33 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Mobile tab strip + compact share button on narrow phones */}
-      <div className="flex md:hidden items-center justify-between border-t border-white/15 bg-ch-navy-deep/55 px-4 gap-3">
-        <nav
-          aria-label="行動導覽"
-          className="flex items-center overflow-x-auto gap-5 text-xs font-medium min-w-0"
-        >
-          {navItems.map((item) => {
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectTab(item.id)}
-                className={`relative py-2.5 whitespace-nowrap shrink-0 transition-colors ${
-                  isActive ? 'text-ch-gold font-semibold' : 'text-[#C8D8FA]'
-                }`}
-              >
-                {item.label}
-                {isActive && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-ch-gold"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        <button
-          type="button"
-          onClick={onCopyShareLink}
-          disabled={isDisabled}
-          className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-white bg-white/15 hover:bg-white/25 border border-white/30 disabled:opacity-40 rounded-md whitespace-nowrap shrink-0"
-        >
-          <Link2 className="w-3 h-3 shrink-0" aria-hidden="true" />
-          <span>複製唯讀結果連結</span>
-        </button>
-      </div>
+      {/* Full-width mobile tab strip with zero button obstruction */}
+      <nav
+        aria-label="行動導覽"
+        className="flex md:hidden items-center overflow-x-auto border-t border-white/15 bg-ch-navy-deep/55 px-4 gap-5 text-xs font-medium"
+      >
+        {navItems.map((item) => {
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelectTab(item.id)}
+              className={`relative py-2.5 whitespace-nowrap shrink-0 transition-colors ${
+                isActive ? 'text-ch-gold font-semibold' : 'text-[#C8D8FA]'
+              }`}
+            >
+              {item.label}
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-ch-gold"
+                />
+              )}
+            </button>
+          );
+        })}
+      </nav>
     </header>
   );
 }
