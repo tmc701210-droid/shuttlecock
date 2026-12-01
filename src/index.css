@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ch-navy: #001C8C;
+  --color-ch-navy-deep: #001263;
+  --color-ch-navy-mid: #163A70;
+  --color-ch-teal: #0028B8;
+  --color-ch-teal-dark: #001E96;
+  --color-ch-teal-soft: #EEF3FC;
+  --color-ch-teal-border: #C2D3F2;
+  --color-ch-gold: #F8C92A;
+  --color-ch-gold-hover: #E6B514;
+  --color-ch-gold-ink: #C46A08;
+  --color-ch-amber-soft: #FFF6E8;
+  --color-ch-amber-border: #F2C583;
+  --color-ch-canvas: #F4F7FB;
+  --color-ch-well: #EAF0F8;
+  --color-ch-border: #D8E2F0;
+  --color-ch-ink: #0B1F4B;
+}
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'Noto Sans TC', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #F4F7FB;
+    color: #0B1F4B;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    letter-spacing: -0.015em;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Precision executive board panel surface */
+.tech-panel {
+  background-color: #ffffff;
+  border: 1px solid #D8E2F0;
+  box-shadow: 0 1px 2px rgba(0, 28, 140, 0.04);
+}
+
+@media print {
+  body {
+    background-color: #ffffff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-break-avoid {
+    break-inside: avoid;
+  }
+}
