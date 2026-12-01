@@ -22,6 +22,7 @@ import {
   createDefaultPlayers,
   formatScheduleForLine,
   generateSchedule,
+  isUntouchedLegacySample,
   validateFixedPairs,
 } from './utils/scheduler';
 import {
@@ -119,7 +120,7 @@ function loadInitialData(): InitialAppData {
         parsedDb.members.length >= MIN_PLAYERS &&
         parsedDb.members.length <= MAX_DATABASE_PLAYERS
       ) {
-        database = parsedDb.members.map((m, idx) => ({
+        const candidateDb = parsedDb.members.map((m, idx) => ({
           dbId:
             typeof m.dbId === 'string' && m.dbId.trim()
               ? m.dbId
@@ -134,9 +135,12 @@ function loadInitialData(): InitialAppData {
               : 75,
           note: typeof m.note === 'string' ? m.note : '',
         }));
-        lastSavedAt =
-          typeof parsedDb.savedAt === 'number' ? parsedDb.savedAt : null;
-        hasStoredDb = true;
+        if (!isUntouchedLegacySample(candidateDb.map((m) => m.name))) {
+          database = candidateDb;
+          lastSavedAt =
+            typeof parsedDb.savedAt === 'number' ? parsedDb.savedAt : null;
+          hasStoredDb = true;
+        }
       }
     }
   } catch {
@@ -147,10 +151,14 @@ function loadInitialData(): InitialAppData {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<SavedState>;
+      const rawNames = Array.isArray(parsed.players)
+        ? parsed.players.map((p) => (typeof p?.name === 'string' ? p.name : ''))
+        : [];
       if (
         Array.isArray(parsed.players) &&
         parsed.players.length >= MIN_PLAYERS &&
         parsed.players.length <= MAX_PLAYERS &&
+        !isUntouchedLegacySample(rawNames) &&
         Array.isArray(parsed.fixedPairs) &&
         parsed.config
       ) {
@@ -253,7 +261,7 @@ function loadInitialData(): InitialAppData {
   }
 
   return {
-    players: createDefaultPlayers(12),
+    players: createDefaultPlayers(),
     fixedPairs: createDefaultFixedPairs(),
     config: DEFAULT_CONFIG,
     database,

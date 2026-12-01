@@ -411,7 +411,7 @@ export function RosterManagerView({
             </div>
           </div>
           <p className="text-xs text-slate-500">
-            每行一位，格式：姓名 評分 [選填備註]（例如：林宇軒 88 左手），資料庫最多支援 {MAX_DATABASE_PLAYERS} 人。
+            每行一位，格式：姓名 評分 [選填備註]（例如：0任鴻 79 左手），資料庫最多支援 {MAX_DATABASE_PLAYERS} 人。
           </p>
           <textarea
             rows={6}
@@ -420,7 +420,7 @@ export function RosterManagerView({
               setBatchText(e.target.value);
               setBatchError(null);
             }}
-            placeholder={'林宇軒 88\n陳思涵 76 左手\n張家豪 84 週三班'}
+            placeholder={'0任鴻 79\n蔡0哲 79 左手\n王朝 83 週三班'}
             className="w-full text-sm font-mono-num bg-[#F7FAFC] border border-ch-border rounded-lg p-3 focus:outline-none focus:border-ch-teal focus:bg-white"
           />
           {batchError && (

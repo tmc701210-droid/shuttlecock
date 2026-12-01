@@ -19,25 +19,42 @@ export const MAX_PLAYERS = 18;
 export const MAX_DATABASE_PLAYERS = 100;
 
 export const DEFAULT_ROSTER_POOL: Array<{ name: string; score: number }> = [
-  { name: '林宇軒', score: 88 },
-  { name: '陳思涵', score: 76 },
-  { name: '張家豪', score: 84 },
-  { name: '王怡君', score: 72 },
-  { name: '黃柏翰', score: 91 },
-  { name: '吳雅婷', score: 68 },
-  { name: '劉冠廷', score: 82 },
-  { name: '蔡宜蓁', score: 74 },
-  { name: '許承恩', score: 86 },
-  { name: '鄭佩珊', score: 70 },
-  { name: '謝宗翰', score: 79 },
-  { name: '郭佳穎', score: 75 },
-  { name: '楊智翔', score: 85 },
-  { name: '周欣怡', score: 71 },
-  { name: '徐偉哲', score: 80 },
-  { name: '賴品妍', score: 77 },
-  { name: '曾柏鈞', score: 83 },
-  { name: '何孟潔', score: 73 },
+  { name: '0任鴻', score: 79 },
+  { name: '蔡0哲', score: 79 },
+  { name: '吳美0', score: 55 },
+  { name: '0昭0', score: 80 },
+  { name: '阿呆', score: 77 },
+  { name: '王朝', score: 83 },
+  { name: '馬漢', score: 73 },
 ];
+
+const LEGACY_SAMPLE_NAMES = [
+  '林宇軒',
+  '陳思涵',
+  '張家豪',
+  '王怡君',
+  '黃柏翰',
+  '吳雅婷',
+  '劉冠廷',
+  '蔡宜蓁',
+  '許承恩',
+  '鄭佩珊',
+  '謝宗翰',
+  '郭佳穎',
+  '楊智翔',
+  '周欣怡',
+  '徐偉哲',
+  '賴品妍',
+  '曾柏鈞',
+  '何孟潔',
+];
+
+export function isUntouchedLegacySample(names: string[]): boolean {
+  if (names.length < MIN_PLAYERS || names.length > LEGACY_SAMPLE_NAMES.length) {
+    return false;
+  }
+  return names.every((name, idx) => name.trim() === LEGACY_SAMPLE_NAMES[idx]);
+}
 
 export function createDefaultDatabasePlayers(): DatabasePlayer[] {
   return DEFAULT_ROSTER_POOL.map((p, idx) => ({
@@ -48,22 +65,31 @@ export function createDefaultDatabasePlayers(): DatabasePlayer[] {
   }));
 }
 
-export function createDefaultPlayers(count = 12): Player[] {
+export function createDefaultPlayers(count = DEFAULT_ROSTER_POOL.length): Player[] {
   const clamped = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, count));
-  return DEFAULT_ROSTER_POOL.slice(0, clamped).map((p, idx) => ({
-    id: idx + 1,
-    name: p.name,
-    score: p.score,
-    dbId: `db-${idx + 1}`,
-  }));
+  return Array.from({ length: clamped }, (_, idx) => {
+    const preset = DEFAULT_ROSTER_POOL[idx];
+    return preset
+      ? {
+          id: idx + 1,
+          name: preset.name,
+          score: preset.score,
+          dbId: `db-${idx + 1}`,
+        }
+      : {
+          id: idx + 1,
+          name: `選手 ${idx + 1}`,
+          score: 75,
+        };
+  });
 }
 
 export function createDefaultFixedPairs(): FixedPair[] {
-  return [{ id: 'fp-1-3', player1Id: 1, player2Id: 3 }];
+  return [];
 }
 
 export const DEFAULT_CONFIG: ScheduleConfig = {
-  courtMode: 'dual',
+  courtMode: 'single_a',
   startTime: '19:00',
   durationMinutes: 120,
   matchMinutes: 20,
