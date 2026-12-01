@@ -534,15 +534,27 @@ export function RosterManagerView({
           </div>
 
           <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[540px] text-left border-collapse">
               <thead className="sticky top-0 z-10 bg-ch-navy-mid border-b border-ch-navy-mid">
                 <tr className="text-xs font-semibold text-white">
-                  <th className="py-2.5 pl-5 pr-2 w-12">上場</th>
-                  <th className="py-2.5 px-2 w-12">序號</th>
-                  <th className="py-2.5 px-3">姓名</th>
-                  <th className="py-2.5 px-3 w-28">預設評分</th>
-                  <th className="py-2.5 px-3">備註（選填）</th>
-                  <th className="py-2.5 pl-2 pr-5 w-14 text-right">刪除</th>
+                  <th className="py-2.5 pl-3 pr-1.5 sm:pl-5 sm:pr-2 w-11 sm:w-12 whitespace-nowrap">
+                    上場
+                  </th>
+                  <th className="py-2.5 px-1.5 sm:px-2 w-10 sm:w-12 whitespace-nowrap">
+                    序號
+                  </th>
+                  <th className="py-2.5 px-2 sm:px-3 min-w-[168px] sm:min-w-[210px] whitespace-nowrap">
+                    姓名
+                  </th>
+                  <th className="py-2.5 px-2 sm:px-3 w-20 sm:w-28 whitespace-nowrap">
+                    預設評分
+                  </th>
+                  <th className="py-2.5 px-2 sm:px-3 min-w-[152px] whitespace-nowrap">
+                    備註（選填）
+                  </th>
+                  <th className="py-2.5 pl-1.5 pr-3 sm:pl-2 sm:pr-5 w-12 sm:w-14 text-right whitespace-nowrap">
+                    刪除
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ch-border text-sm">
@@ -564,7 +576,7 @@ export function RosterManagerView({
                           isChecked ? 'bg-ch-teal-soft/45' : 'hover:bg-[#F5F9FB]'
                         }`}
                       >
-                        <td className="py-2 pl-5 pr-2">
+                        <td className="py-2 pl-3 pr-1.5 sm:pl-5 sm:pr-2">
                           <input
                             type="checkbox"
                             aria-label={`勾選 ${member.name} 加入本次排程`}
@@ -574,10 +586,10 @@ export function RosterManagerView({
                             className="h-4 w-4 rounded border-ch-border accent-ch-teal disabled:opacity-40"
                           />
                         </td>
-                        <td className="py-2 px-2 font-mono-num text-xs text-slate-400">
+                        <td className="py-2 px-1.5 sm:px-2 font-mono-num text-xs text-slate-400 whitespace-nowrap">
                           {String(idx + 1).padStart(2, '0')}
                         </td>
-                        <td className="py-2 px-3">
+                        <td className="py-2 px-2 sm:px-3">
                           <input
                             type="text"
                             value={member.name}
@@ -591,10 +603,10 @@ export function RosterManagerView({
                                 )
                               )
                             }
-                            className="w-full max-w-[180px] text-sm text-ch-ink bg-transparent border border-ch-border/80 hover:border-ch-teal-border focus:border-ch-teal focus:bg-white rounded-md px-2.5 py-1 focus:outline-none transition-colors"
+                            className="w-full min-w-[152px] sm:min-w-[190px] max-w-[260px] text-sm font-medium text-ch-ink bg-white border border-ch-border hover:border-ch-teal-border focus:border-ch-teal focus:ring-2 focus:ring-ch-teal/15 rounded-md px-3 py-1.5 focus:outline-none transition-colors"
                           />
                         </td>
-                        <td className="py-2 px-3">
+                        <td className="py-2 px-2 sm:px-3">
                           <input
                             type="number"
                             step="1"
@@ -614,10 +626,10 @@ export function RosterManagerView({
                                 );
                               }
                             }}
-                            className="w-20 text-right font-mono-num text-sm text-ch-ink bg-[#F7FAFC] border border-ch-border focus:border-ch-teal focus:bg-white rounded-md px-2 py-1 focus:outline-none transition-colors"
+                            className="w-16 sm:w-20 text-right font-mono-num text-sm text-ch-ink bg-[#F7FAFC] border border-ch-border focus:border-ch-teal focus:bg-white rounded-md px-2 py-1.5 focus:outline-none transition-colors"
                           />
                         </td>
-                        <td className="py-2 px-3">
+                        <td className="py-2 px-2 sm:px-3">
                           <input
                             type="text"
                             value={member.note ?? ''}
@@ -632,10 +644,10 @@ export function RosterManagerView({
                                 )
                               )
                             }
-                            className="w-full max-w-[180px] text-xs text-slate-700 bg-transparent border border-transparent hover:border-ch-border focus:border-ch-teal focus:bg-white rounded-md px-2 py-1 focus:outline-none transition-colors placeholder:text-slate-300"
+                            className="w-full min-w-[136px] max-w-[220px] text-xs text-slate-700 bg-transparent border border-transparent hover:border-ch-border focus:border-ch-teal focus:bg-white rounded-md px-2.5 py-1.5 focus:outline-none transition-colors placeholder:text-slate-300"
                           />
                         </td>
-                        <td className="py-2 pl-2 pr-5 text-right">
+                        <td className="py-2 pl-1.5 pr-3 sm:pl-2 sm:pr-5 text-right">
                           <button
                             type="button"
                             onClick={() => handleDeleteMember(member.dbId)}
