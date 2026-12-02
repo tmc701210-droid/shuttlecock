@@ -18,9 +18,12 @@ import {
   Player,
 } from '../types/scheduler';
 import {
+  DEFAULT_SKILL_LEVEL,
   MAX_DATABASE_PLAYERS,
   MAX_PLAYERS,
   MIN_PLAYERS,
+  SKILL_LEVELS,
+  normalizeSkillLevel,
   validateFixedPairs,
 } from '../utils/scheduler';
 
@@ -99,7 +102,7 @@ export function RosterManagerView({
     const newMember: DatabasePlayer = {
       dbId: `db-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       name: `選手 ${draftDb.length + 1}`,
-      score: 75,
+      score: DEFAULT_SKILL_LEVEL,
       note: '',
     };
     updateDraft((prev) => [...prev, newMember]);
@@ -133,14 +136,14 @@ export function RosterManagerView({
         return {
           dbId: `db-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`,
           name: match[1].trim(),
-          score: parseFloat(match[2]),
+          score: normalizeSkillLevel(parseFloat(match[2])),
           note: match[3]?.trim() ?? '',
         };
       }
       return {
         dbId: `db-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`,
         name: cleaned || `選手 ${idx + 1}`,
-        score: 75,
+        score: DEFAULT_SKILL_LEVEL,
         note: '',
       };
     });
@@ -176,7 +179,7 @@ export function RosterManagerView({
     const cleaned = draftDb.map((m, idx) => ({
       ...m,
       name: m.name.trim() || `選手 ${idx + 1}`,
-      score: Number.isFinite(m.score) && m.score > 0 ? m.score : 75,
+      score: normalizeSkillLevel(m.score),
       note: (m.note ?? '').trim(),
     }));
     setDraftDb(cleaned);
@@ -230,10 +233,7 @@ export function RosterManagerView({
               typeof item?.name === 'string' && item.name.trim()
                 ? item.name.trim()
                 : `選手 ${idx + 1}`,
-            score:
-              typeof item?.score === 'number' && Number.isFinite(item.score)
-                ? item.score
-                : 75,
+            score: normalizeSkillLevel(item?.score),
             note: typeof item?.note === 'string' ? item.note : '',
           }));
         setJsonError(null);
@@ -411,7 +411,7 @@ export function RosterManagerView({
             </div>
           </div>
           <p className="text-xs text-slate-500">
-            每行一位，格式：姓名 評分 [選填備註]（例如：0任鴻 79 左手），資料庫最多支援 {MAX_DATABASE_PLAYERS} 人。
+            每行一位，格式：姓名 等級(1–18) [選填備註]（例如：0任鴻 8 左手），資料庫最多支援 {MAX_DATABASE_PLAYERS} 人。
           </p>
           <textarea
             rows={6}
@@ -420,7 +420,7 @@ export function RosterManagerView({
               setBatchText(e.target.value);
               setBatchError(null);
             }}
-            placeholder={'0任鴻 79\n蔡0哲 79 左手\n王朝 83 週三班'}
+            placeholder={'0任鴻 8\n蔡0哲 8 左手\n王朝 10 週三班'}
             className="w-full text-sm font-mono-num bg-[#F7FAFC] border border-ch-border rounded-lg p-3 focus:outline-none focus:border-ch-teal focus:bg-white"
           />
           {batchError && (
@@ -459,7 +459,7 @@ export function RosterManagerView({
                 選手資料庫（{draftDb.length} / {MAX_DATABASE_PLAYERS} 人）
               </span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono-num">平均 {avgScore}</span>
+              <span className="font-mono-num">平均 {avgScore} 級</span>
               {isDirty ? (
                 <>
                   <span aria-hidden="true">·</span>
@@ -546,7 +546,7 @@ export function RosterManagerView({
                   <th className="py-2.5 px-2 sm:px-3 min-w-[168px] sm:min-w-[210px] whitespace-nowrap">
                     姓名
                   </th>
-                  <th className="py-2.5 px-2 sm:px-3 w-20 sm:w-28 whitespace-nowrap">
+                  <th className="py-2.5 px-2 sm:px-3 w-24 sm:w-28 whitespace-nowrap">
                     預設評分
                   </th>
                   <th className="py-2.5 px-2 sm:px-3 min-w-[152px] whitespace-nowrap">
@@ -607,27 +607,29 @@ export function RosterManagerView({
                           />
                         </td>
                         <td className="py-2 px-2 sm:px-3">
-                          <input
-                            type="number"
-                            step="1"
-                            min="1"
-                            max="9999"
-                            value={member.score}
-                            aria-label={`${member.name} 預設評分`}
+                          <select
+                            value={normalizeSkillLevel(member.score)}
+                            aria-label={`${member.name} 預設評分（1–18 級）`}
                             onChange={(e) => {
-                              const parsed = parseFloat(e.target.value);
-                              if (!Number.isNaN(parsed) && parsed >= 0) {
+                              const parsed = parseInt(e.target.value, 10);
+                              if (!Number.isNaN(parsed)) {
                                 updateDraft((prev) =>
                                   prev.map((item) =>
                                     item.dbId === member.dbId
-                                      ? { ...item, score: parsed }
+                                      ? { ...item, score: normalizeSkillLevel(parsed) }
                                       : item
                                   )
                                 );
                               }
                             }}
-                            className="w-16 sm:w-20 text-right font-mono-num text-sm text-ch-ink bg-[#F7FAFC] border border-ch-border focus:border-ch-teal focus:bg-white rounded-md px-2 py-1.5 focus:outline-none transition-colors"
-                          />
+                            className="w-[84px] sm:w-[94px] font-mono-num text-sm font-medium text-ch-ink bg-white border border-ch-border hover:border-ch-teal-border focus:border-ch-teal focus:ring-2 focus:ring-ch-teal/15 rounded-md px-2.5 py-1.5 focus:outline-none transition-colors cursor-pointer"
+                          >
+                            {SKILL_LEVELS.map((lvl) => (
+                              <option key={lvl} value={lvl}>
+                                {lvl} 級
+                              </option>
+                            ))}
+                          </select>
                         </td>
                         <td className="py-2 px-2 sm:px-3">
                           <input

@@ -17,15 +17,38 @@ import {
 export const MIN_PLAYERS = 7;
 export const MAX_PLAYERS = 18;
 export const MAX_DATABASE_PLAYERS = 100;
+export const MIN_SKILL_LEVEL = 1;
+export const MAX_SKILL_LEVEL = 18;
+export const DEFAULT_SKILL_LEVEL = 8;
+export const SKILL_LEVELS: number[] = Array.from(
+  { length: MAX_SKILL_LEVEL - MIN_SKILL_LEVEL + 1 },
+  (_, idx) => MIN_SKILL_LEVEL + idx
+);
+
+/**
+ * Normalizes a skill rating to the 1..18 level scale.
+ * Smoothly migrates legacy 40..100 point ratings into 1..18 while preserving relative order.
+ */
+export function normalizeSkillLevel(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) {
+    return DEFAULT_SKILL_LEVEL;
+  }
+  if (raw <= MAX_SKILL_LEVEL) {
+    return Math.max(MIN_SKILL_LEVEL, Math.min(MAX_SKILL_LEVEL, Math.round(raw)));
+  }
+  const clampedLegacy = Math.max(40, Math.min(100, raw));
+  const mapped = Math.round(1 + ((clampedLegacy - 40) / 60) * 17);
+  return Math.max(MIN_SKILL_LEVEL, Math.min(MAX_SKILL_LEVEL, mapped));
+}
 
 export const DEFAULT_ROSTER_POOL: Array<{ name: string; score: number }> = [
-  { name: '0任鴻', score: 79 },
-  { name: '蔡0哲', score: 79 },
-  { name: '吳美0', score: 55 },
-  { name: '0昭0', score: 80 },
-  { name: '阿呆', score: 77 },
-  { name: '王朝', score: 83 },
-  { name: '馬漢', score: 73 },
+  { name: '0任鴻', score: 8 },
+  { name: '蔡0哲', score: 8 },
+  { name: '吳美0', score: 4 },
+  { name: '0昭0', score: 9 },
+  { name: '阿呆', score: 7 },
+  { name: '王朝', score: 10 },
+  { name: '馬漢', score: 6 },
 ];
 
 const LEGACY_SAMPLE_NAMES = [
@@ -79,7 +102,7 @@ export function createDefaultPlayers(count = DEFAULT_ROSTER_POOL.length): Player
       : {
           id: idx + 1,
           name: `選手 ${idx + 1}`,
-          score: 75,
+          score: DEFAULT_SKILL_LEVEL,
         };
   });
 }

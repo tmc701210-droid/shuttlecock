@@ -13,6 +13,7 @@ import {
 import {
   DEFAULT_CONFIG,
   DEFAULT_ROSTER_POOL,
+  DEFAULT_SKILL_LEVEL,
   MAX_DATABASE_PLAYERS,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -23,6 +24,7 @@ import {
   formatScheduleForLine,
   generateSchedule,
   isUntouchedLegacySample,
+  normalizeSkillLevel,
   validateFixedPairs,
 } from './utils/scheduler';
 import {
@@ -129,10 +131,7 @@ function loadInitialData(): InitialAppData {
             typeof m.name === 'string' && m.name.trim()
               ? m.name.trim()
               : `選手 ${idx + 1}`,
-          score:
-            typeof m.score === 'number' && Number.isFinite(m.score)
-              ? m.score
-              : 75,
+          score: normalizeSkillLevel(m.score),
           note: typeof m.note === 'string' ? m.note : '',
         }));
         if (!isUntouchedLegacySample(candidateDb.map((m) => m.name))) {
@@ -170,10 +169,7 @@ function loadInitialData(): InitialAppData {
             typeof p.name === 'string' && p.name.trim()
               ? p.name.trim()
               : `選手 ${idx + 1}`;
-          const score =
-            typeof p.score === 'number' && Number.isFinite(p.score)
-              ? p.score
-              : 75;
+          const score = normalizeSkillLevel(p.score);
 
           let dbId: string | undefined =
             typeof p.dbId === 'string' && dbById.has(p.dbId) ? p.dbId : undefined;
@@ -380,11 +376,8 @@ export default function App() {
     try {
       const shareUrl = buildReadOnlyShareUrl({
         players,
-        fixedPairs,
         config,
         schedule,
-        title: linkedRecord?.title ?? sharedData?.title,
-        sessionDate: linkedRecord?.sessionDate ?? sharedData?.sessionDate,
       });
       const ok = await copyTextReliably(shareUrl);
       if (ok) {
@@ -424,7 +417,7 @@ export default function App() {
         } else {
           const template = DEFAULT_ROSTER_POOL[i] ?? {
             name: `選手 ${i + 1}`,
-            score: 75,
+            score: DEFAULT_SKILL_LEVEL,
           };
           nextPlayers.push({
             id: i + 1,

@@ -1,4 +1,8 @@
 import {
+  compressToEncodedURIComponent,
+  decompressFromEncodedURIComponent,
+} from 'lz-string';
+import {
   CourtMode,
   FixedPair,
   Match,
@@ -21,23 +25,39 @@ import {
 const MAX_ENCODED_LENGTH = 32768;
 const MAX_ROUNDS = 48;
 
-type CompactMatchTuple =
+/**
+ * Ultra-compact payload for LZ-String compressed read-only share links.
+ * Stores only the minimum fields required to render 賽程總覽, 隊友與對手紀錄, and 交手矩陣:
+ * - p: ordered player names (array index + 1 = player #id; skill ratings & notes omitted)
+ * - m: dot-separated rounds, each 4 base-36 chars (Court A) or 8 base-36 chars (Court A + B)
+ * - t: [startMinutes, durationMinutes, matchMinutes, singleCourtFlag(0|1)]
+ * - s: optional map of live match scores, omitted completely when no live scores exist
+ */
+interface CompactSharePayloadV2 {
+  p: string[];
+  m: string;
+  t: [number, number, number, 0 | 1];
+  s?: Record<string, string>;
+}
+
+// Legacy v1 format kept solely for backward-compatible decoding of older shared URLs
+type LegacyMatchTuple =
   | [number, number, number, number]
   | [number, number, number, number, string, string, number];
 
-type CompactRoundTuple = [
-  CompactMatchTuple,
-  CompactMatchTuple | null,
+type LegacyRoundTuple = [
+  LegacyMatchTuple,
+  LegacyMatchTuple | null,
   string?,
   string?,
 ];
 
-interface CompactSharePayloadV1 {
+interface LegacySharePayloadV1 {
   v: 1;
   c: [number, string, number, number, number];
   p: Array<[number, string] | [number, string, number]>;
   f?: Array<[number, number]>;
-  r: CompactRoundTuple[];
+  r: LegacyRoundTuple[];
   s?: number;
   t?: string;
   d?: string;
@@ -57,27 +77,11 @@ export type DecodedShareResult =
   | { status: 'ok'; data: SharedScheduleData }
   | { status: 'error'; message: string };
 
-const PRIORITY_TO_NUM: Record<OptimizationPriority, number> = {
-  balanced: 0,
-  score_first: 1,
-  diversity_first: 2,
-};
-
 const NUM_TO_PRIORITY: OptimizationPriority[] = [
   'balanced',
   'score_first',
   'diversity_first',
 ];
-
-function bytesToBase64Url(bytes: Uint8Array): string {
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode(...chunk);
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
 
 function base64UrlToBytes(base64Url: string): Uint8Array {
   const normalized = base64Url.replace(/-/g, '+').replace(/_/g, '/');
@@ -91,77 +95,109 @@ function base64UrlToBytes(base64Url: string): Uint8Array {
   return bytes;
 }
 
-function encodeMatchTuple(match: Match): CompactMatchTuple {
-  const [a, b] = match.team1.playerIds;
-  const [c, d] = match.team2.playerIds;
-  const s1 = (match.score1 ?? '').trim();
-  const s2 = (match.score2 ?? '').trim();
-  const done = match.completed ? 1 : 0;
-  if (s1 || s2 || done) {
-    return [a, b, c, d, s1, s2, done];
+function encodeLiveScore(match: Match): string | null {
+  const s1 = (match.score1 ?? '').trim().slice(0, 6);
+  const s2 = (match.score2 ?? '').trim().slice(0, 6);
+  const done = Boolean(match.completed);
+  if (!s1 && !s2 && !done) return null;
+  return `${s1}:${s2}${done ? '!' : ''}`;
+}
+
+function decodeLiveScore(raw: unknown): {
+  score1?: string;
+  score2?: string;
+  completed?: boolean;
+} {
+  if (typeof raw !== 'string' || !raw) return {};
+  const completed = raw.endsWith('!');
+  const body = completed ? raw.slice(0, -1) : raw;
+  const colonIdx = body.indexOf(':');
+  if (colonIdx === -1) {
+    return completed ? { completed: true } : {};
   }
-  return [a, b, c, d];
+  const s1 = sanitizeScoreText(body.slice(0, colonIdx));
+  const s2 = sanitizeScoreText(body.slice(colonIdx + 1));
+  return {
+    ...(s1 !== undefined ? { score1: s1 } : {}),
+    ...(s2 !== undefined ? { score2: s2 } : {}),
+    ...(completed ? { completed: true } : {}),
+  };
+}
+
+function encodePlayerQuad(
+  ids: [number, number, number, number],
+  idToIdx: Map<number, number>
+): string {
+  return ids
+    .map((id) => {
+      const idx = idToIdx.get(id);
+      if (idx === undefined || idx < 0 || idx >= 36) {
+        throw new Error(`Invalid player id ${id}`);
+      }
+      return idx.toString(36);
+    })
+    .join('');
 }
 
 export function encodeScheduleShareParam(input: {
   players: Player[];
-  fixedPairs: FixedPair[];
   config: ScheduleConfig;
   schedule: ScheduleResult;
-  title?: string;
-  sessionDate?: string;
 }): string {
-  const { players, config, schedule, title, sessionDate } = input;
-  const startMin = parseTimeToMinutes(config.startTime);
-  const matchMin = Math.max(5, Math.min(60, Math.round(config.matchMinutes)));
-
-  const compactRounds: CompactRoundTuple[] = schedule.rounds.map((r, idx) => {
-    const expectedStart = formatMinutesToTime(startMin + idx * matchMin);
-    const expectedEnd = formatMinutesToTime(startMin + (idx + 1) * matchMin);
-    const matchA = encodeMatchTuple(r.courtA);
-    const matchB = r.courtB ? encodeMatchTuple(r.courtB) : null;
-    if (r.startTime !== expectedStart || r.endTime !== expectedEnd) {
-      return [matchA, matchB, r.startTime, r.endTime];
-    }
-    return [matchA, matchB];
+  const { players, config, schedule } = input;
+  const idToIdx = new Map<number, number>();
+  const playerNames = players.map((pl, idx) => {
+    idToIdx.set(pl.id, idx);
+    return pl.name.trim().slice(0, 40) || `選手 ${idx + 1}`;
   });
 
-  // Intentionally omit private skill ratings and fixed-pair configurations in read-only share links
-  const payload: CompactSharePayloadV1 = {
-    v: 1,
-    c: [
-      config.courtMode === 'single_a' ? 1 : 0,
-      config.startTime,
-      Math.round(config.durationMinutes),
-      matchMin,
-      PRIORITY_TO_NUM[config.priority] ?? 0,
-    ],
-    p: players.map((pl) => [pl.id, pl.name.trim()]),
-    r: compactRounds,
+  const liveScores: Record<string, string> = {};
+  const roundChunks = schedule.rounds.map((r, idx) => {
+    const [a1, a2] = r.courtA.team1.playerIds;
+    const [a3, a4] = r.courtA.team2.playerIds;
+    let chunk = encodePlayerQuad([a1, a2, a3, a4], idToIdx);
+
+    const scoreA = encodeLiveScore(r.courtA);
+    if (scoreA) {
+      liveScores[`${idx}a`] = scoreA;
+    }
+
+    if (r.courtB) {
+      const [b1, b2] = r.courtB.team1.playerIds;
+      const [b3, b4] = r.courtB.team2.playerIds;
+      chunk += encodePlayerQuad([b1, b2, b3, b4], idToIdx);
+
+      const scoreB = encodeLiveScore(r.courtB);
+      if (scoreB) {
+        liveScores[`${idx}b`] = scoreB;
+      }
+    }
+
+    return chunk;
+  });
+
+  const startMin = parseTimeToMinutes(config.startTime);
+  const durationMin = Math.max(20, Math.min(720, Math.round(config.durationMinutes)));
+  const matchMin = Math.max(5, Math.min(60, Math.round(config.matchMinutes)));
+  const modeFlag: 0 | 1 = config.courtMode === 'single_a' ? 1 : 0;
+
+  const payload: CompactSharePayloadV2 = {
+    p: playerNames,
+    m: roundChunks.join('.'),
+    t: [startMin, durationMin, matchMin, modeFlag],
   };
 
-  if (Number.isFinite(schedule.seed)) {
-    payload.s = schedule.seed;
-  }
-  if (title && title.trim()) {
-    payload.t = title.trim().slice(0, 80);
-  }
-  if (sessionDate && /^\d{4}-\d{2}-\d{2}$/.test(sessionDate)) {
-    payload.d = sessionDate;
+  if (Object.keys(liveScores).length > 0) {
+    payload.s = liveScores;
   }
 
-  const jsonStr = JSON.stringify(payload);
-  const bytes = new TextEncoder().encode(jsonStr);
-  return bytesToBase64Url(bytes);
+  return compressToEncodedURIComponent(JSON.stringify(payload));
 }
 
 export function buildReadOnlyShareUrl(input: {
   players: Player[];
-  fixedPairs: FixedPair[];
   config: ScheduleConfig;
   schedule: ScheduleResult;
-  title?: string;
-  sessionDate?: string;
 }): string {
   const encoded = encodeScheduleShareParam(input);
   const url = new URL(window.location.href);
@@ -180,37 +216,187 @@ function sanitizeScoreText(val: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-export function decodeScheduleShareParam(rawParam: string): DecodedShareResult {
-  const trimmed = rawParam.trim();
-  if (!trimmed) {
-    return { status: 'error', message: '分享連結缺少排程資料參數。' };
-  }
-  if (trimmed.length > MAX_ENCODED_LENGTH) {
-    return { status: 'error', message: '分享連結資料超過允許長度上限。' };
+function buildTeamFromIds(
+  idA: number,
+  idB: number,
+  playerById: Map<number, Player>
+): Team | null {
+  const pA = playerById.get(idA);
+  const pB = playerById.get(idB);
+  if (!pA || !pB || idA === idB) return null;
+  return {
+    playerIds: [idA, idB],
+    totalScore: 0,
+    isFixedPair: false,
+  };
+}
+
+function decodeCompactPayloadV2(
+  obj: Partial<CompactSharePayloadV2>
+): DecodedShareResult {
+  if (!Array.isArray(obj.p) || typeof obj.m !== 'string' || !Array.isArray(obj.t)) {
+    return { status: 'error', message: '分享連結的精簡排程資料欄位不完整。' };
   }
 
-  let parsed: unknown;
-  try {
-    const bytes = base64UrlToBytes(trimmed);
-    const jsonStr = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    parsed = JSON.parse(jsonStr);
-  } catch {
+  if (obj.p.length < MIN_PLAYERS || obj.p.length > MAX_PLAYERS) {
+    return { status: 'error', message: '分享連結中的選手人數超出有效範圍。' };
+  }
+
+  const players: Player[] = obj.p.map((rawName, idx) => ({
+    id: idx + 1,
+    name:
+      typeof rawName === 'string' && rawName.trim()
+        ? rawName.trim().slice(0, 40)
+        : `選手 ${idx + 1}`,
+    score: 0,
+  }));
+  const playerById = new Map(players.map((pl) => [pl.id, pl]));
+
+  const [rawStartMin, rawDuration, rawMatchMin, rawMode] = obj.t;
+  const startMin =
+    typeof rawStartMin === 'number' && Number.isFinite(rawStartMin)
+      ? Math.max(0, Math.min(1439, Math.round(rawStartMin)))
+      : parseTimeToMinutes(DEFAULT_CONFIG.startTime);
+  const startTime = formatMinutesToTime(startMin);
+  const durationMinutes =
+    typeof rawDuration === 'number' && Number.isFinite(rawDuration)
+      ? Math.max(20, Math.min(720, Math.round(rawDuration)))
+      : DEFAULT_CONFIG.durationMinutes;
+  const matchMinutes =
+    typeof rawMatchMin === 'number' && Number.isFinite(rawMatchMin)
+      ? Math.max(5, Math.min(60, Math.round(rawMatchMin)))
+      : DEFAULT_CONFIG.matchMinutes;
+  const courtMode: CourtMode =
+    rawMode === 1 || players.length < 8 ? 'single_a' : 'dual';
+
+  const config: ScheduleConfig = {
+    courtMode,
+    startTime,
+    durationMinutes,
+    matchMinutes,
+    priority: 'balanced',
+  };
+
+  const segments = obj.m ? obj.m.split('.') : [];
+  if (segments.length === 0 || segments.length > MAX_ROUNDS) {
+    return { status: 'error', message: '分享連結中的場次輪數無效。' };
+  }
+
+  const scoreMap =
+    obj.s && typeof obj.s === 'object' && !Array.isArray(obj.s)
+      ? (obj.s as Record<string, unknown>)
+      : undefined;
+
+  const parseQuadMatch = (
+    quad: string,
+    roundNum: number,
+    court: 'A' | 'B',
+    scoreKey: string
+  ): Match | null => {
+    if (quad.length !== 4) return null;
+    const ids: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const idx = parseInt(quad[i], 36);
+      if (Number.isNaN(idx) || idx < 0 || idx >= players.length) {
+        return null;
+      }
+      ids.push(idx + 1);
+    }
+    if (new Set(ids).size !== 4) return null;
+
+    const team1 = buildTeamFromIds(ids[0], ids[1], playerById);
+    const team2 = buildTeamFromIds(ids[2], ids[3], playerById);
+    if (!team1 || !team2) return null;
+
+    const live = scoreMap ? decodeLiveScore(scoreMap[scoreKey]) : {};
     return {
-      status: 'error',
-      message: '無法解析唯讀分享連結（連結可能不完整或已損毀），請向發起人重新索取。',
+      id: `r${roundNum}-${court}`,
+      round: roundNum,
+      court,
+      team1,
+      team2,
+      scoreDiff: 0,
+      ...live,
     };
+  };
+
+  const rounds: RoundSchedule[] = [];
+  for (let idx = 0; idx < segments.length; idx++) {
+    const seg = segments[idx];
+    if (seg.length !== 4 && seg.length !== 8) {
+      return {
+        status: 'error',
+        message: `分享連結第 ${idx + 1} 輪對戰格式錯誤。`,
+      };
+    }
+
+    const roundNum = idx + 1;
+    const courtA = parseQuadMatch(seg.slice(0, 4), roundNum, 'A', `${idx}a`);
+    if (!courtA) {
+      return {
+        status: 'error',
+        message: `分享連結第 ${roundNum} 輪 A 場資料無效。`,
+      };
+    }
+
+    let courtB: Match | null = null;
+    if (seg.length === 8) {
+      courtB = parseQuadMatch(seg.slice(4, 8), roundNum, 'B', `${idx}b`);
+      if (!courtB) {
+        return {
+          status: 'error',
+          message: `分享連結第 ${roundNum} 輪 B 場資料無效。`,
+        };
+      }
+    }
+
+    const activeIds = new Set<number>([
+      ...courtA.team1.playerIds,
+      ...courtA.team2.playerIds,
+      ...(courtB ? [...courtB.team1.playerIds, ...courtB.team2.playerIds] : []),
+    ]);
+
+    const restingIds = players
+      .filter((pl) => !activeIds.has(pl.id))
+      .map((pl) => pl.id)
+      .sort((x, y) => x - y);
+
+    rounds.push({
+      round: roundNum,
+      startTime: formatMinutesToTime(startMin + idx * matchMinutes),
+      endTime: formatMinutesToTime(startMin + (idx + 1) * matchMinutes),
+      courtA,
+      courtB,
+      restingIds,
+    });
   }
 
-  if (!parsed || typeof parsed !== 'object') {
-    return { status: 'error', message: '分享連結的排程格式無效。' };
-  }
+  const fixedPairs: FixedPair[] = [];
+  const schedule = analyzeSchedule(players, fixedPairs, rounds, 0, config);
 
-  const obj = parsed as Partial<CompactSharePayloadV1>;
-  if (obj.v !== 1 || !Array.isArray(obj.c) || !Array.isArray(obj.p) || !Array.isArray(obj.r)) {
+  return {
+    status: 'ok',
+    data: {
+      players,
+      fixedPairs,
+      config,
+      schedule,
+    },
+  };
+}
+
+function decodeLegacyPayloadV1(
+  obj: Partial<LegacySharePayloadV1>
+): DecodedShareResult {
+  if (
+    obj.v !== 1 ||
+    !Array.isArray(obj.c) ||
+    !Array.isArray(obj.p) ||
+    !Array.isArray(obj.r)
+  ) {
     return { status: 'error', message: '不支援的分享連結版本或資料欄位不完整。' };
   }
 
-  // Validate players (strip skill ratings in read-only mode)
   if (obj.p.length < MIN_PLAYERS || obj.p.length > MAX_PLAYERS) {
     return { status: 'error', message: '分享連結中的選手人數超出有效範圍。' };
   }
@@ -244,7 +430,6 @@ export function decodeScheduleShareParam(rawParam: string): DecodedShareResult {
 
   const playerById = new Map(players.map((p) => [p.id, p]));
 
-  // Validate config
   const [rawMode, rawStart, rawDuration, rawMatchMin, rawPriority] = obj.c;
   const courtMode: CourtMode =
     rawMode === 1 || players.length < 8 ? 'single_a' : 'dual';
@@ -270,26 +455,9 @@ export function decodeScheduleShareParam(rawParam: string): DecodedShareResult {
     priority,
   };
 
-  // Fixed pairs are intentionally hidden/empty in read-only share views
-  const fixedPairs: FixedPair[] = [];
-  const fixedPartnerMap = new Map<number, number>();
-
-  // Validate rounds
   if (obj.r.length === 0 || obj.r.length > MAX_ROUNDS) {
     return { status: 'error', message: '分享連結中的場次輪數無效。' };
   }
-
-  const buildTeam = (idA: number, idB: number): Team | null => {
-    const pA = playerById.get(idA);
-    const pB = playerById.get(idB);
-    if (!pA || !pB || idA === idB) return null;
-    const isFixedPair = fixedPartnerMap.get(idA) === idB;
-    return {
-      playerIds: [idA, idB],
-      totalScore: Number((pA.score + pB.score).toFixed(1)),
-      isFixedPair,
-    };
-  };
 
   const buildMatch = (
     tuple: unknown,
@@ -306,10 +474,9 @@ export function decodeScheduleShareParam(rawParam: string): DecodedShareResult {
     ) {
       return null;
     }
-    const unique = new Set([a, b, c, d]);
-    if (unique.size !== 4) return null;
-    const team1 = buildTeam(a, b);
-    const team2 = buildTeam(c, d);
+    if (new Set([a, b, c, d]).size !== 4) return null;
+    const team1 = buildTeamFromIds(a, b, playerById);
+    const team2 = buildTeamFromIds(c, d, playerById);
     if (!team1 || !team2) return null;
 
     const score1 = sanitizeScoreText(tuple[4]);
@@ -322,7 +489,7 @@ export function decodeScheduleShareParam(rawParam: string): DecodedShareResult {
       court,
       team1,
       team2,
-      scoreDiff: Number(Math.abs(team1.totalScore - team2.totalScore).toFixed(1)),
+      scoreDiff: 0,
       ...(score1 !== undefined ? { score1 } : {}),
       ...(score2 !== undefined ? { score2 } : {}),
       ...(completed ? { completed: true } : {}),
@@ -379,6 +546,7 @@ export function decodeScheduleShareParam(rawParam: string): DecodedShareResult {
     });
   }
 
+  const fixedPairs: FixedPair[] = [];
   const seed = typeof obj.s === 'number' && Number.isFinite(obj.s) ? obj.s : 0;
   const schedule = analyzeSchedule(players, fixedPairs, rounds, seed, config);
 
@@ -400,6 +568,58 @@ export function decodeScheduleShareParam(rawParam: string): DecodedShareResult {
       sessionDate,
     },
   };
+}
+
+export function decodeScheduleShareParam(rawParam: string): DecodedShareResult {
+  const trimmed = rawParam.trim();
+  if (!trimmed) {
+    return { status: 'error', message: '分享連結缺少排程資料參數。' };
+  }
+  if (trimmed.length > MAX_ENCODED_LENGTH) {
+    return { status: 'error', message: '分享連結資料超過允許長度上限。' };
+  }
+
+  let parsed: unknown = null;
+
+  // 1. Primary path: LZ-String decompressFromEncodedURIComponent
+  try {
+    const lzReady = trimmed.replace(/ /g, '+');
+    const decompressed = decompressFromEncodedURIComponent(lzReady);
+    if (decompressed) {
+      parsed = JSON.parse(decompressed);
+    }
+  } catch {
+    parsed = null;
+  }
+
+  // 2. Fallback path: Legacy Base64URL links so previously shared links keep working
+  if (!parsed || typeof parsed !== 'object') {
+    try {
+      const bytes = base64UrlToBytes(trimmed);
+      const jsonStr = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      parsed = JSON.parse(jsonStr);
+    } catch {
+      return {
+        status: 'error',
+        message: '無法解析唯讀分享連結（連結可能不完整或已損毀），請向發起人重新索取。',
+      };
+    }
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    return { status: 'error', message: '分享連結的排程格式無效。' };
+  }
+
+  const record = parsed as Record<string, unknown>;
+  if (Array.isArray(record.p) && typeof record.m === 'string' && Array.isArray(record.t)) {
+    return decodeCompactPayloadV2(record as Partial<CompactSharePayloadV2>);
+  }
+
+  if (record.v === 1) {
+    return decodeLegacyPayloadV1(record as Partial<LegacySharePayloadV1>);
+  }
+
+  return { status: 'error', message: '不支援的分享連結版本或資料欄位不完整。' };
 }
 
 export function readShareStateFromLocation(): DecodedShareResult {
